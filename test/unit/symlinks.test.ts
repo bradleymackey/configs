@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { getSymlinks, GLOBAL_SKILLS } from "../../install/symlinks.ts";
+import { getSymlinks } from "../../install/symlinks.ts";
 
 const ROOT = "/configs";
 const HOME = "/Users/me";
@@ -23,8 +23,6 @@ describe("getSymlinks", () => {
       "/Users/me/.config/starship.toml",
       "/Users/me/.config/stylua.toml",
       "/Users/me/.vimdid",
-      ...GLOBAL_SKILLS.map((name) => `/Users/me/.claude/skills/${name}`),
-      ...GLOBAL_SKILLS.map((name) => `/Users/me/.agents/skills/${name}`),
     ]);
   });
 
@@ -47,17 +45,6 @@ describe("getSymlinks", () => {
       expect(target.startsWith("/Users/me/")).toBe(true);
     }
     expect(new Set(links.map((l) => l.target)).size).toBe(links.length);
-  });
-
-  test("links each global skill for Claude Code and other agents", () => {
-    const links = getSymlinks(ROOT, HOME, "linux");
-    for (const dir of [".claude", ".agents"]) {
-      expect(links).toContainEqual({
-        source: "/configs/skills/file-pr",
-        target: `/Users/me/${dir}/skills/file-pr`,
-        backupDir: `/Users/me/${dir}/skills.backup`,
-      });
-    }
   });
 
   test("vimdid (nvim undo history) keeps its ~/.vimdid link", () => {

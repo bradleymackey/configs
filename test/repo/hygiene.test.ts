@@ -7,8 +7,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readlinkSync } from "fs";
 import { dirname, join, relative, resolve } from "path";
 import { parseBrewfile } from "../../install/macos/brew.ts";
-import { getSymlinks, GLOBAL_SKILLS, UNLINKED_ENTRIES } from "../../install/symlinks.ts";
-import { REQUIRED_TOOLS } from "../../install/verify.ts";
+import { REQUIRED_TOOLS } from "../../install/checks.ts";
+import { findSkills } from "../../install/skills.ts";
+import { getSymlinks, UNLINKED_ENTRIES } from "../../install/symlinks.ts";
 import { REPO_ROOT } from "../helpers.ts";
 
 const HOME_DIR = join(REPO_ROOT, "home");
@@ -60,11 +61,19 @@ describe("repo hygiene", () => {
     for (const entry of Object.keys(UNLINKED_ENTRIES)) expect(existsSync(join(REPO_ROOT, entry))).toBe(true);
   });
 
-  test("every folder in skills/ is a listed global skill with a SKILL.md", () => {
+  test("every folder in skills/ is a valid skill with a recorded source", async () => {
     const skillsDir = join(REPO_ROOT, "skills");
     const folders = readdirSync(skillsDir).filter((entry) => lstatSync(join(skillsDir, entry)).isDirectory());
-    expect(folders.sort()).toEqual([...GLOBAL_SKILLS].sort());
-    for (const name of GLOBAL_SKILLS) expect(existsSync(join(skillsDir, name, "SKILL.md"))).toBe(true);
+    // A folder without a SKILL.md would silently never be linked
+    expect(findSkills(REPO_ROOT)).toEqual(folders.sort());
+
+    const readme = await Bun.file(join(skillsDir, "README.md")).text();
+    for (const name of folders) {
+      const frontmatter = (await Bun.file(join(skillsDir, name, "SKILL.md")).text()).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+      expect(frontmatter).toMatch(new RegExp(`^name: *["']?${name}["']?$`, "m"));
+      expect(frontmatter).toMatch(/^description: *\S/m);
+      expect(readme).toContain(`\`${name}\``);
+    }
   });
 
   test("nvim undo history (vimdid) stays out of git", () => {

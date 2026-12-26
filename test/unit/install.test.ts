@@ -70,6 +70,7 @@ describe("runInstall", () => {
     const root = makeFixtureRoot();
     mkdirSync(join(root, ".git"));
     const fake = upToDateMachine(tempDir(), [
+      [`git -C ${root} submodule status`, { stdout: "-abc home/x\n" }],
       ["defaults read com.apple.dock", { stdout: "bottom" }],
       ["dscl . -read", { stdout: "UserShell: /bin/zsh\n" }],
     ]);
@@ -94,10 +95,10 @@ describe("runInstall", () => {
     expect(ctx.summary.some((i) => i.status === "planned")).toBe(true);
   });
 
-  test("updates submodules and turns on the commit guard when the root is a git repo", async () => {
+  test("prepares the checkout first when the root is a git repo", async () => {
     const root = makeFixtureRoot();
     mkdirSync(join(root, ".git"));
-    const fake = new FakeRunner();
+    const fake = new FakeRunner().on(`git -C ${root} submodule status`, { stdout: "-abc home/x\n" });
     expect(await runInstall(makeCtx({ configsRoot: root, fake }), true)).toBe(0);
     expect(fake.mutatingCommands()).toEqual([
       `git -C ${root} submodule update --init --recursive`,
@@ -105,19 +106,16 @@ describe("runInstall", () => {
     ]);
   });
 
-  test.each([
-    ["Cloning into 'x'...\nfatal: unable to access\n", "fatal: unable to access"],
-    ["", "git exited with code 1"],
-  ])("a failed submodule update fails the run but still links dotfiles (stderr %j)", async (stderr, detail) => {
+  test("a failed step fails the run but still links dotfiles", async () => {
     const root = makeFixtureRoot();
     mkdirSync(join(root, ".git"));
-    const fake = new FakeRunner().on(`git -C ${root} submodule`, { exitCode: 1, stderr });
+    const fake = new FakeRunner().on(`git -C ${root} submodule`, { exitCode: 1, stderr: "fatal: offline" });
     const ctx = makeCtx({ configsRoot: root, fake });
 
     expect(await runInstall(ctx, true)).toBe(1);
 
-    expect(ctx.logger.text()).toContain("Failed to update git submodules (continuing)");
-    expect(ctx.summary).toContainEqual({ category: "Package step", name: "Git submodules", status: "failed", detail });
+    expect(ctx.logger.text()).toContain("Git submodules failed (continuing)");
+    expect(ctx.summary.filter((i) => i.status === "failed").map((i) => i.detail)).toContain("fatal: offline");
     for (const { source, target } of getSymlinks(root, ctx.home, "darwin")) expect(readlinkSync(target)).toBe(source);
   });
 

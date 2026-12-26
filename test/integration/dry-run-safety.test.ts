@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
+import { STEPS } from "../../install/steps.ts";
 import { cleanupTempDirs, makeFixtureRoot, REPO_ROOT, snapshotTree, tempDir, type CliResult } from "../helpers.ts";
 
 /** Every command a dry run may execute. Anything else is a mutation. */
@@ -24,6 +25,7 @@ const READ_ONLY = [
   /^defaults read \S+ \S+$/,
   /^dscl \. -read \S+ UserShell$/,
   /^git -C \S+ config --get core\.hooksPath$/,
+  /^git -C \S+ submodule status --recursive$/,
 ];
 
 const STUB = `#!/bin/sh
@@ -40,6 +42,7 @@ case "$(basename "$0") $1 $2" in
   "pnpm list "*) echo '[{"dependencies":{"npm":{}}}]' ;;
   "rustup component "*) printf 'rust-src\\nrls-aarch64-apple-darwin\\n' ;;
   "defaults read "*) echo "bottom" ;;
+  "git -C "*) [ "$3 $4" = "submodule status" ] && echo "-abc123 home/x" ;;
   "rustup toolchain list") echo "stable-aarch64-apple-darwin (default)" ;;
   "dscl . -read") echo "UserShell: /bin/zsh" ;;
 esac
@@ -143,7 +146,7 @@ describe("full --dry-run (no --skip-packages)", () => {
 });
 
 describe("standalone scripts support --dry-run", () => {
-  test.each([["git-hooks.ts"], ["node.ts"], ["rust.ts"], ["macos/brew.ts"], ["macos/macos.ts"]])("%s --dry-run executes only probes", async (script) => {
+  test.each([...new Set(STEPS.map((s) => s.script))])("%s --dry-run executes only probes", async (script) => {
     const result = await run(script, ["--dry-run"]);
 
     expect(result.exitCode).toBe(0);

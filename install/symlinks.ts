@@ -5,27 +5,11 @@
 
 import { join } from "path";
 import type { SymlinkSpec } from "./lib/fs-ops.ts";
+import { getSkillLinks } from "./skills.ts";
 
 const HOME_DOTFILES = [".tmux.conf", ".my_scripts", ".bash_profile", ".bashrc", ".vimrc", ".lldbinit", ".gitconfig", ".gitignore"];
 
 const XDG_CONFIGS = ["nvim", "base16-shell", "helix", "swift_po", "starship.toml", "stylua.toml"];
-
-/** Agent skills in skills/, linked one by one because agents also keep their own files in these directories. */
-export const GLOBAL_SKILLS = [
-  "babysit-pr",
-  "catch-up",
-  "council",
-  "file-pr",
-  "full-send",
-  "full-stop",
-  "leaving-pr-comments",
-  "modernize",
-  "sol-loop",
-  "takeover",
-];
-
-/** Relative to HOME. verify scans these for stale links too. */
-export const SKILL_DIRS = [".claude/skills", ".agents/skills"];
 
 /**
  * Tracked entries in home/ and home/.config/ that are deliberately NOT
@@ -45,14 +29,7 @@ export function getSymlinks(configsRoot: string, home: string, platform: NodeJS.
     ...HOME_DOTFILES.map((f) => ({ source: join(homePath, f), target: join(home, f) })),
     ...XDG_CONFIGS.map((f) => ({ source: join(configPath, f), target: join(home, ".config", f) })),
     { source: join(configPath, "nvim", "vimdid"), target: join(home, ".vimdid") },
-    ...SKILL_DIRS.flatMap((dir) =>
-      GLOBAL_SKILLS.map((name) => ({
-        source: join(configsRoot, "skills", name),
-        target: join(home, dir, name),
-        // Agents would load a backup left inside the skills directory as a second skill
-        backupDir: join(home, `${dir}.backup`),
-      })),
-    ),
+    ...getSkillLinks(configsRoot, home),
   ];
 
   if (platform === "darwin") {

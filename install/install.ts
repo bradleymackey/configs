@@ -7,18 +7,14 @@
 
 import { existsSync } from "fs";
 import { join } from "path";
-import { createContext, parseCliArgs, record, type Context } from "./lib/context.ts";
+import { createContext, parseCliArgs, type Context } from "./lib/context.ts";
 import { safeSymlink } from "./lib/fs-ops.ts";
 import type { Env } from "./lib/runner.ts";
 import { runStep } from "./lib/step.ts";
 import { hasFailures, renderSummary } from "./lib/summary.ts";
+import { stepsFor } from "./steps.ts";
 import { getSymlinks } from "./symlinks.ts";
 import { runVerify } from "./verify.ts";
-import { configureMacOS } from "./macos/macos.ts";
-import { auditBrewfile, installBrew } from "./macos/brew.ts";
-import { syncNodePackages } from "./node.ts";
-import { installRust } from "./rust.ts";
-import { enableGitHooks } from "./git-hooks.ts";
 
 export { parseCliArgs } from "./lib/context.ts";
 export { runVerify } from "./verify.ts";
@@ -67,17 +63,7 @@ export async function runInstall(ctx: Context, skipPackages: boolean): Promise<n
   log.info(`Configs root: ${ctx.configsRoot}`);
 
   if (existsSync(join(ctx.configsRoot, ".git"))) {
-    log.info("Fetching git submodules...");
-    const submodules = await ctx.runner.run(
-      ["git", "-C", ctx.configsRoot, "submodule", "update", "--init", "--recursive"],
-      { mutates: true },
-    );
-    if (submodules.exitCode !== 0) {
-      log.warn("Failed to update git submodules (continuing)");
-      const detail = submodules.stderr.trim().split("\n").at(-1) || `git exited with code ${submodules.exitCode}`;
-      record(ctx, { category: "Package step", name: "Git submodules", status: "failed", detail });
-    }
-    await runStep(ctx, "Commit guard (secrets and private files)", () => enableGitHooks(ctx));
+    for (const step of stepsFor("repo", ctx.platform)) await runStep(ctx, step.name, () => step.run(ctx));
   } else {
     log.warn("Not a git repository, skipping submodule update and commit guard");
   }
@@ -91,13 +77,7 @@ export async function runInstall(ctx: Context, skipPackages: boolean): Promise<n
   if (skipPackages) {
     log.info("Skipping package installations (--skip-packages flag)");
   } else {
-    if (ctx.platform === "darwin") {
-      await runStep(ctx, "macOS system settings", () => configureMacOS(ctx));
-      await runStep(ctx, "Homebrew installation", () => installBrew(ctx));
-      await runStep(ctx, "Brewfile deprecation audit", () => auditBrewfile(ctx));
-    }
-    await runStep(ctx, "Node.js packages", () => syncNodePackages(ctx));
-    await runStep(ctx, "Rust toolchain", () => installRust(ctx));
+    for (const step of stepsFor("packages", ctx.platform)) await runStep(ctx, step.name, () => step.run(ctx));
   }
 
   log.success(ctx.dryRun ? "Dry run completed!" : "Installation completed!");

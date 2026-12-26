@@ -8,7 +8,7 @@ import { dirname, join } from "path";
 import { tmpdir } from "os";
 import { createContext, type Context, type Logger } from "../install/lib/context.ts";
 import type { Env, RunOptions, RunResult, Runner } from "../install/lib/runner.ts";
-import { getSymlinks, GLOBAL_SKILLS } from "../install/symlinks.ts";
+import { getSymlinks } from "../install/symlinks.ts";
 
 export const REPO_ROOT = join(import.meta.dir, "..");
 export const INSTALL_SCRIPT = join(REPO_ROOT, "install", "install.ts");
@@ -112,7 +112,17 @@ export function makeCtx(
 // --- fixture configs root -----------------------------------------------------
 
 // Manifest sources that are directories in the real repo
-const DIRECTORY_SOURCES = [".my_scripts", "nvim", "vimdid", "base16-shell", "helix", "swift_po", ...GLOBAL_SKILLS];
+const DIRECTORY_SOURCES = [".my_scripts", "nvim", "vimdid", "base16-shell", "helix", "swift_po"];
+
+/** Skills in the fixture; the installer finds them by looking */
+export const FIXTURE_SKILLS = ["council", "file-pr"];
+
+export function addSkills(root: string, names: string[]): void {
+  for (const name of names) {
+    mkdirSync(join(root, "skills", name), { recursive: true });
+    writeFileSync(join(root, "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: test\n---\n`);
+  }
+}
 
 /**
  * Builds a minimal configs root containing every manifest source (plus a
@@ -120,10 +130,12 @@ const DIRECTORY_SOURCES = [".my_scripts", "nvim", "vimdid", "base16-shell", "hel
  */
 export function makeFixtureRoot(): string {
   const root = tempDir("configs-fixture-");
+  addSkills(root, FIXTURE_SKILLS);
   const sources = getSymlinks(root, "/unused-home", "darwin").map((l) => l.source);
   // Parents first so nested sources (nvim/vimdid) land inside their directory
   for (const source of sources.sort((a, b) => a.length - b.length)) {
     const name = source.split("/").pop()!;
+    if (FIXTURE_SKILLS.includes(name)) continue;
     if (DIRECTORY_SOURCES.includes(name)) {
       mkdirSync(source, { recursive: true });
       writeFileSync(join(source, ".keep"), name);

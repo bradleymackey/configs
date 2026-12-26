@@ -17,8 +17,12 @@ bootstrap.sh        New Mac: Command Line Tools, Bun, clone, preview, then ask t
 .githooks/          Commit guard: blocks secrets and private files (rules in .gitleaks.toml)
 install/
   install.ts        CLI entry point: install / --dry-run / --verify
+  steps.ts          Every step setup runs, in order
   symlinks.ts       The symlink manifest (single source of truth)
-  verify.ts         Verification mode, stale-link detection, required tools
+  skills.ts         Finds the skills in skills/ and links them for each agent
+  checks.ts         Every check verify runs, stale-link detection, required tools
+  verify.ts         Runs the checks, prints totals, sets the exit code
+  submodules.ts     Checks out the git submodules
   git-hooks.ts      Turns on the commit guard (core.hooksPath)
   node.ts           Global pnpm packages (+ deprecation audit)
   rust.ts           rustup, components, cargo tools
@@ -100,7 +104,7 @@ bun run verify
 
 Output shows:
 - ✓ **OK** (green): Symlink correctly points to source
-- ✗ **Missing** (yellow): Symlink doesn't exist yet
+- ✗ **Missing** (red): Symlink doesn't exist yet
 - ✗ **Wrong target** (red): Symlink points to the wrong location (or nowhere)
 - ✗ **Not a symlink** (red): Regular file/directory exists instead
 - ✗ **Source missing** (red): Source file doesn't exist in configs
@@ -115,7 +119,7 @@ fzf bindings, permissions of `~/.bash_secrets` and `~/.profile`). Environment is
 
 Exit codes:
 - `0`: Symlinks, submodules and the commit guard are all fine
-- `1`: Any red or yellow symlink, submodule or commit guard issue above (run `bun run setup` to fix; remove stale links by hand)
+- `1`: Any problem listed above (run `bun run setup` to fix; remove stale links by hand)
 
 ### Idempotency and Backups
 
@@ -150,7 +154,7 @@ The manifest lives in `install/symlinks.ts`.
 
 ### Agent Skills
 - Each folder in `skills/` → `~/.claude/skills/<name>` and `~/.agents/skills/<name>`
-  (listed in `GLOBAL_SKILLS`; see `skills/README.md`)
+  (found automatically by `install/skills.ts`; see `skills/README.md`)
 
 ### macOS Specific
 - `~/Library/Application Support/nushell/config.nu` and `env.nu`
@@ -198,7 +202,17 @@ This configuration uses **bash** exclusively; there is no zsh configuration.
 
 When adding new features:
 
-1. Add symlinks to `install/symlinks.ts` (or to `UNLINKED_ENTRIES` if intentionally not linked)
+1. Put it in the one place that lists its kind:
+
+   | To add | Change |
+   |---|---|
+   | A skill | Add the folder to `skills/` |
+   | An agent that reads skills | `AGENT_SKILL_DIRS` in `install/skills.ts` |
+   | A dotfile | `install/symlinks.ts` (or `UNLINKED_ENTRIES` if intentionally not linked) |
+   | A setup step | A new module, listed in `install/steps.ts` |
+   | A `verify` check | `SETUP_CHECKS` or `ENVIRONMENT_CHECKS` in `install/checks.ts` |
+   | A Homebrew, pnpm or cargo package | `home/Brewfile`, `NODE_PACKAGES` or `CARGO_TOOLS` |
+
 2. Declare every command's `mutates` flag correctly so dry-run stays safe
 3. Add unit tests in `test/unit/` (both normal and dry-run paths)
 4. Run `bun run test`, `bun run typecheck`, `bun run dry-run`, and `bun run verify`

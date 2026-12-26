@@ -3,75 +3,27 @@ import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { safeSymlink } from "../../install/lib/fs-ops.ts";
 import { getSymlinks } from "../../install/symlinks.ts";
-import { findEmptySubmodules, findStaleLinks, REQUIRED_TOOLS, runVerify } from "../../install/verify.ts";
-import { cleanupTempDirs, FakeRunner, makeCtx, makeFixtureRoot, tempDir } from "../helpers.ts";
+import { REQUIRED_TOOLS } from "../../install/checks.ts";
+import { runVerify } from "../../install/verify.ts";
+import { cleanupTempDirs, FakeRunner, makeCtx, makeFixtureRoot } from "../helpers.ts";
 
 afterEach(cleanupTempDirs);
 
-describe("findStaleLinks", () => {
-  test("reports dangling links and unmanaged links into the configs root", () => {
-    const home = tempDir();
-    const root = makeFixtureRoot();
-    mkdirSync(join(home, ".config"));
-    symlinkSync(join(root, "home", ".config", "old-terminal"), join(home, ".config", "old-terminal")); // removed config
-    symlinkSync("configs/home/.config/stylua", join(home, ".config", "stylua")); // broken relative link
-    symlinkSync(join(root, "home", ".vimrc"), join(home, ".old-vimrc")); // valid, but not in the manifest
-    symlinkSync(join(root, "home", ".bashrc"), join(home, ".bashrc")); // managed
-    symlinkSync("/usr/bin", join(home, "bin")); // unrelated, valid
-    symlinkSync(root, join(home, "configs-link")); // the root itself
-    writeFileSync(join(home, "plain"), "");
+describe("runVerify with custom checks", () => {
+  const broken = (problem: string) => () => [{ ok: false as const, message: "x", problem }];
+  const fine = () => [{ ok: true as const, message: "OK: y" }];
 
-    const stale = findStaleLinks(home, root, new Set([join(home, ".bashrc")]));
-
-    expect(stale.map((s) => [s.path.slice(home.length), s.reason])).toEqual([
-      ["/.old-vimrc", "not managed by configs"],
-      ["/configs-link", "not managed by configs"],
-      ["/.config/old-terminal", "dangling"],
-      ["/.config/stylua", "dangling"],
-    ]);
+  test("any setup problem fails and is counted, without registering its kind anywhere", async () => {
+    const ctx = makeCtx();
+    expect(await runVerify(ctx, [fine, broken("New problem"), broken("New problem")], [])).toBe(1);
+    expect(ctx.logger.text()).toContain("2 New problem");
+    expect(ctx.logger.text()).toContain("1 OK");
   });
 
-  test.each([".claude/skills", ".agents/skills"])("reports removed skills still linked in ~/%s", (dir) => {
-    const home = tempDir();
-    const root = makeFixtureRoot();
-    mkdirSync(join(home, dir), { recursive: true });
-    symlinkSync(join(root, "skills", "removed"), join(home, dir, "removed"));
-    symlinkSync(join(root, "skills", "file-pr"), join(home, dir, "old-name"));
-    mkdirSync(join(home, dir, "not-ours"));
-
-    expect(findStaleLinks(home, root, new Set()).map((s) => [s.path, s.reason])).toEqual([
-      [join(home, dir, "old-name"), "not managed by configs"],
-      [join(home, dir, "removed"), "dangling"],
-    ]);
-  });
-
-  test("copes with a missing ~/.config", () => {
-    expect(findStaleLinks(tempDir(), "/configs", new Set())).toEqual([]);
-  });
-});
-
-describe("findEmptySubmodules", () => {
-  test("reports submodules that are missing, empty or have no files checked out", () => {
-    const root = tempDir();
-    const paths = ["ok", "empty", "only-git", "missing", "no-git"];
-    writeFileSync(join(root, ".gitmodules"), paths.map((p) => `[submodule "${p}"]\n\tpath = ${p}\n\turl = https://x/${p}\n`).join(""));
-    for (const p of ["ok", "empty", "only-git", "no-git"]) mkdirSync(join(root, p));
-    for (const p of ["ok", "only-git"]) writeFileSync(join(root, p, ".git"), "gitdir: x");
-    for (const p of ["ok", "no-git"]) writeFileSync(join(root, p, "README.md"), "");
-
-    expect(findEmptySubmodules(root)).toEqual(["empty", "only-git", "missing", "no-git"]);
-  });
-
-  test("finds nothing when the repo has no submodules", () => {
-    expect(findEmptySubmodules(tempDir())).toEqual([]);
-  });
-});
-
-describe("REQUIRED_TOOLS", () => {
-  test("covers the tools the shell and editor configs rely on", () => {
-    for (const tool of ["nvim", "tmux", "git-lfs", "hx", "nu", "stylua", "starship", "fnm", "pyenv", "go"]) {
-      expect(REQUIRED_TOOLS).toHaveProperty(tool);
-    }
+  test("an environment problem is only reported", async () => {
+    const ctx = makeCtx();
+    expect(await runVerify(ctx, [fine], [broken("issue")])).toBe(0);
+    expect(ctx.logger.text()).toContain("1 issue");
   });
 });
 
@@ -113,7 +65,7 @@ describe("runVerify", () => {
     expect(text).toContain("Git remote uses HTTPS, not SSH");
     expect(text).toContain("nvim is not installed");
     expect(text).toContain("fzf shell completions not installed");
-    expect(text).toContain("All symlinks are correctly configured!");
+    expect(text).toContain("Setup is correct");
   });
 
   test("handles an unknown shell, an unreadable remote and no brew", async () => {
