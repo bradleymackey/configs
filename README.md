@@ -22,7 +22,14 @@ This will ensure they stay in sync with this repo.
 
 ### New Mac
 
-On a fresh Mac, in this order:
+On a fresh Mac, run this in Terminal:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/bradleymackey/configs/main/bootstrap.sh)"
+```
+
+It installs the Command Line Tools and Bun if missing, clones this repo to `~/configs`, previews
+the setup, then asks before running it. It is safe to re-run. To do the same by hand:
 
 ```bash
 # 1. Command Line Tools (git and compilers; `git` is only a stub until this is done)
@@ -51,6 +58,22 @@ Then:
 - Optional: `rm -rf ~/.bun` (Homebrew's `bun` replaces the bootstrap copy) and `fnm install --lts`
   (until then, Homebrew's `node` is used)
 - `bun run verify`
+
+### Commit Guard
+
+This repo is public, so git hooks in `.githooks/` check every commit and push:
+
+- **Private files**, by name: shell history, nvim undo data, databases, logs, SSH keys, `.env` and so on.
+  The patterns are in `.githooks/private-paths`.
+- **Secrets**, by content: [gitleaks](https://github.com/gitleaks/gitleaks) looks for known token
+  formats, random-looking strings and pasted shell history. The rules are in `.gitleaks.toml`.
+
+Setup turns the hooks on, and `bun run verify` fails if they are off. If gitleaks is missing, commits
+are blocked. For a false positive, add a `gitleaks:allow` comment to the line.
+
+`git commit --no-verify` skips the commit check, but the push check still covers that commit. The
+guard can't recognise everything (a short password, for example), so still read the diff. If a
+secret does get pushed, revoke it: deleting the commit is not enough.
 
 ### Quick Start
 
@@ -96,6 +119,7 @@ bun run test            # Hermetic test suite + coverage gate (>= 95%)
 bun run test:watch      # Run tests in watch mode
 bun run test:env        # Opt-in read-only checks against this machine
 bun run typecheck       # TypeScript type checking
+bun run scan:history    # Scan every commit for secrets
 ```
 
 ### CLI Options
@@ -138,7 +162,8 @@ bun run test:env   # read-only checks against this machine (Brewfile health, --v
 - `test/unit/`: every install module in-process, with a fake command runner and temp dirs
 - `test/integration/`: the real CLI against a throwaway HOME and a fixture configs root;
   `dry-run-safety.test.ts` puts stub `brew`/`pnpm`/`rustup`/`defaults`/... on PATH and fails
-  if a dry run executes anything but a read-only probe
+  if a dry run executes anything but a read-only probe; `commit-guard.test.ts` tries to commit and
+  push fake secrets and private files; `bootstrap.test.ts` runs `bootstrap.sh` with stubs
 - `test/repo/`: the manifest covers everything tracked in `home/`, the Brewfile provides every
   required tool, no self-referential symlinks, vimdid stays gitignored
 

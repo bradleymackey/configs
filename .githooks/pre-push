@@ -1,0 +1,12 @@
+#!/bin/bash
+# Second check, over every commit about to be published: catches merges and
+# commits made with --no-verify or before the hooks were enabled.
+set -euo pipefail
+. "$(dirname "$0")/guard.sh"
+
+remote="$1"
+while read -r _ local_sha _ _; do
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac # all zeros: deleting a remote branch
+  git log -m --pretty= --name-only --no-renames --diff-filter=d -z "$local_sha" --not "--remotes=$remote" | check_paths
+  check_content --log-opts="-m $local_sha --not --remotes=$remote"
+done

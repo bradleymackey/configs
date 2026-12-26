@@ -1,0 +1,41 @@
+# Used by .githooks/, the tests and `bun run scan:history`.
+title = "configs"
+
+[extend]
+useDefault = true
+
+# The default rules need a known token format or a nearby word like "token".
+# This one catches any random-looking value.
+[[rules]]
+id = "high-entropy-string"
+description = "Random-looking string that may be a secret"
+regex = '''(?:["'`]|[=:]\s*)([A-Za-z0-9+/_\-]{24,}={0,2})(?:["'`\s;,]|$)'''
+secretGroup = 1
+entropy = 4.0
+
+[[rules.allowlists]]
+description = "Package integrity hashes and vendored code"
+paths = ['''(^|/)bun\.lock$''', '''^\.yarn/releases/''']
+
+[[rules.allowlists]]
+description = "Identifiers and paths: no digits at all, or lowercase words joined by separators"
+regexes = ['''^[^0-9]+$''', '''^[a-z0-9]+([-/_][a-z0-9]+){2,}$''']
+
+# HISTTIMEFORMAT is set in .bashrc, so bash history has a #<unix time> line before each command
+[[rules]]
+id = "shell-history"
+description = "Timestamped bash or zsh history"
+regex = '''(?m)^(?:#1[0-9]{9}|: 1[0-9]{9}:[0-9]+;.*)$'''
+
+# Hex never reaches the entropy threshold above. 40 characters is excluded: those are git commits.
+[[rules]]
+id = "long-hex-string"
+description = "Long hex string that may be a secret"
+regex = '''\b([a-fA-F0-9]{32}|[a-fA-F0-9]{48,})\b'''
+secretGroup = 1
+entropy = 3.0
+
+[[rules.allowlists]]
+description = "Public gist links"
+regexTarget = "line"
+regexes = ['''gist\.github\.com/''']

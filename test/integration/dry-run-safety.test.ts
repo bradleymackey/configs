@@ -21,6 +21,7 @@ const READ_ONLY = [
   /^cargo install --list$/,
   /^defaults read \S+ \S+$/,
   /^dscl \. -read \S+ UserShell$/,
+  /^git -C \S+ config --get core\.hooksPath$/,
 ];
 
 const STUB = `#!/bin/sh
@@ -107,6 +108,7 @@ describe("full --dry-run (no --skip-packages)", () => {
     const { output } = await run("install.ts", ["--dry-run"]);
 
     expect(output).toContain(`Would run: git -C ${root} submodule update --init --recursive`);
+    expect(output).toContain(`Would run: git -C ${root} config --local core.hooksPath .githooks`);
     expect(output).toContain("Would create symlink:");
     expect(output).toContain("Would run: pnpm add -g");
     expect(output).toContain("Would run: rustup update stable");
@@ -138,7 +140,7 @@ describe("full --dry-run (no --skip-packages)", () => {
 });
 
 describe("standalone scripts support --dry-run", () => {
-  test.each([["node.ts"], ["rust.ts"], ["macos/brew.ts"], ["macos/macos.ts"]])("%s --dry-run executes only probes", async (script) => {
+  test.each([["git-hooks.ts"], ["node.ts"], ["rust.ts"], ["macos/brew.ts"], ["macos/macos.ts"]])("%s --dry-run executes only probes", async (script) => {
     const result = await run(script, ["--dry-run"]);
 
     expect(result.exitCode).toBe(0);

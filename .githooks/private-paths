@@ -1,0 +1,11 @@
+(^|/)\.?[^/]*_history([-.][^/]*)?$
+(^|/)\.(histfile|lesshst|viminfo|wget-hsts|node_repl_history|DS_Store)$
+(^|/)\.(bash|zsh)_sessions/
+(^|/)%[^/]*$
+\.(shada|sw[op]|un~|sqlite3?|db|log|jsonl)$
+\.backup\.[^/]*$
+(^|/)\.(bash_secrets|profile|netrc|npmrc|pypirc|git-credentials|pgpass)$
+(^|/)\.env(\.[^/]*)?$
+(^|/)\.(ssh|aws|gnupg|kube|docker|claude|codex)/
+(^|/)(id_(rsa|dsa|ecdsa|ed25519)[^/]*|known_hosts|authorized_keys)$
+\.(pem|key|p12|pfx|p8|jks|keystore|keychain(-db)?|mobileprovision|ovpn|kdbx)$

@@ -11,6 +11,7 @@ bun run test        # hermetic suite + coverage gate (>= 95% lines/functions per
 bun run typecheck   # tsc --noEmit
 bun run dry-run     # preview every setup step on this machine (safe: nothing mutates)
 bun run verify      # symlink + environment check, read-only
+bun run scan:history # scan every commit for secrets
 bun run setup       # the real install; only run when asked
 bun test test/unit/brew.test.ts   # single file
 ```
@@ -44,6 +45,9 @@ tests cannot see:
   install script. Both `brew.ts` and `verify.ts` key off `~/.fzf.bash`.
 - Before relying on an external installer's behaviour, confirm it against upstream, e.g.
   `curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | rg 'not a TTY'`.
+
+`bootstrap.sh` is the one-line entry point on a new Mac. Keep it small and bash 3.2 compatible; setup
+logic belongs in `install/`. It pins `BUN_VERSION`: bump it after testing with a newer release.
 
 Fresh-Mac bootstrap order and the manual follow-up steps (SSH key, secrets, log out and back in)
 are in the "New Mac" section of `README.md`. Keep them in sync with the installer.
@@ -84,6 +88,8 @@ are in the "New Mac" section of `README.md`. Keep them in sync with the installe
 - Bash only: no zsh configuration. `grep` is aliased to `rg`; prefer `rg` in scripts and docs.
 - Secrets never go in the repo. `.bashrc` sources `~/.bash_secrets` if present (gitignored);
   `~/.profile` is untracked. Both are copied to a new machine by hand.
+- The commit guard in `.githooks/` blocks secrets and private files. Never bypass it with
+  `--no-verify`; fix the finding or tell the user. In tests, build fake secrets at runtime.
 
 ## Git
 

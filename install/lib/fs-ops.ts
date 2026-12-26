@@ -5,11 +5,16 @@
  */
 
 import { lstatSync, mkdirSync, readlinkSync, renameSync, symlinkSync } from "fs";
-import { basename, dirname } from "path";
+import { basename, dirname, join } from "path";
 import type { ItemStatus } from "../types.ts";
 import { displayPath, record, type Context } from "./context.ts";
 
-export type SymlinkSpec = { source: string; target: string };
+export type SymlinkSpec = {
+  source: string;
+  target: string;
+  /** Where a replaced target is moved; defaults to the target's own directory */
+  backupDir?: string;
+};
 
 /** Mutating fs calls go through here so tests can simulate races and I/O errors. */
 export const fsImpl = { mkdirSync, renameSync, symlinkSync };
@@ -116,7 +121,12 @@ export function safeSymlink(ctx: Context, spec: SymlinkSpec): ItemStatus {
   }
 
   // Target exists but isn't our link (regular file, directory, wrong or dangling link)
-  const backup = `${target}.backup.${Date.now()}`;
+  const backupDir = spec.backupDir ?? dirname(target);
+  const backup = join(backupDir, `${basename(target)}.backup.${Date.now()}`);
+  if (safeMkdir(ctx, backupDir) === "failed") {
+    record(ctx, { category: "Symlink", name, status: "failed", detail: "backup directory missing" });
+    return "failed";
+  }
   if (ctx.dryRun) {
     ctx.log.dryRun(`Would back up ${target} -> ${backup} and create symlink -> ${source}`);
     record(ctx, { category: "Symlink", name, status: "planned", detail: "would back up and replace" });
@@ -131,7 +141,7 @@ export function safeSymlink(ctx: Context, spec: SymlinkSpec): ItemStatus {
     record(ctx, { category: "Symlink", name, status: "failed", detail: `backup failed: ${errorMessage(error)}` });
     return "failed";
   }
-  return createLink(ctx, spec, name, "replaced", `backup: ${basename(backup)}`);
+  return createLink(ctx, spec, name, "replaced", `backup: ${spec.backupDir ? displayPath(ctx, backup) : basename(backup)}`);
 }
 
 export function verifySymlink({ source, target }: SymlinkSpec): { status: VerifyStatus; message: string } {

@@ -2,11 +2,12 @@
  * Verification mode: report symlink + environment status without changing anything.
  */
 
-import { existsSync, readdirSync } from "fs";
+import { existsSync, readdirSync, readFileSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { colors, type Context } from "./lib/context.ts";
 import { lexists, readLink, verifySymlink, type VerifyStatus } from "./lib/fs-ops.ts";
-import { getSymlinks } from "./symlinks.ts";
+import { currentHooksPath, HOOKS_PATH } from "./git-hooks.ts";
+import { getSymlinks, SKILL_DIRS } from "./symlinks.ts";
 
 /**
  * Tools the configs depend on, and where each comes from. The repo hygiene
@@ -18,6 +19,7 @@ export const REQUIRED_TOOLS: Record<string, string> = {
   tmux: "brew:tmux",
   git: "brew:git",
   "git-lfs": "brew:git-lfs",
+  gitleaks: "brew:gitleaks",
   rg: "brew:ripgrep",
   fzf: "brew:fzf",
   starship: "brew:starship",
@@ -40,12 +42,13 @@ export const REQUIRED_TOOLS: Record<string, string> = {
 export type StaleLink = { path: string; linkTarget: string; reason: "dangling" | "not managed by configs" };
 
 /**
- * Symlinks in ~ and ~/.config that are dangling, or point into the configs
- * repo without being in the manifest (e.g. left behind by a removed config).
+ * Symlinks in ~, ~/.config and the agent skill directories that are dangling,
+ * or point into the configs repo without being in the manifest (e.g. left
+ * behind by a removed config or skill).
  */
 export function findStaleLinks(home: string, configsRoot: string, managedTargets: Set<string>): StaleLink[] {
   const stale: StaleLink[] = [];
-  for (const dir of [home, join(home, ".config")]) {
+  for (const dir of [home, ...[".config", ...SKILL_DIRS].map((d) => join(home, d))]) {
     let entries: string[];
     try {
       entries = readdirSync(dir);
@@ -69,11 +72,33 @@ export function findStaleLinks(home: string, configsRoot: string, managedTargets
   return stale;
 }
 
+/**
+ * Submodule paths with nothing checked out. Their symlinks still look fine,
+ * because git leaves an empty directory where the submodule should be.
+ */
+export function findEmptySubmodules(configsRoot: string): string[] {
+  let gitmodules: string;
+  try {
+    gitmodules = readFileSync(join(configsRoot, ".gitmodules"), "utf8");
+  } catch {
+    return [];
+  }
+  const paths = [...gitmodules.matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]);
+  return paths.filter((path) => {
+    try {
+      const entries = readdirSync(join(configsRoot, path));
+      return !entries.includes(".git") || entries.length === 1;
+    } catch {
+      return true;
+    }
+  });
+}
+
 const ok = (m: string) => `${colors.green}✓${colors.reset} ${m}`;
 const warn = (m: string) => `${colors.yellow}✗${colors.reset} ${m}`;
 const bad = (m: string) => `${colors.red}✗${colors.reset} ${m}`;
 
-/** Returns the process exit code: 1 if any symlink issue, else 0. */
+/** Returns the process exit code: 1 if any symlink, submodule or commit guard issue, else 0. */
 export async function runVerify(ctx: Context): Promise<number> {
   const { log } = ctx;
   log.info("Running verification mode...");
@@ -92,6 +117,17 @@ export async function runVerify(ctx: Context): Promise<number> {
 
   const stale = findStaleLinks(ctx.home, ctx.configsRoot, new Set(links.map((l) => l.target)));
   for (const s of stale) log.plain(bad(`Stale link: ${s.path} -> ${s.linkTarget} (${s.reason})`));
+
+  const emptySubmodules = findEmptySubmodules(ctx.configsRoot);
+  for (const path of emptySubmodules) log.plain(bad(`Submodule not checked out: ${path}`));
+
+  // This repo is public: a clone without the guard could publish a secret
+  let guardOff = 0;
+  if (existsSync(join(ctx.configsRoot, ".git"))) {
+    const guarded = (await currentHooksPath(ctx)) === HOOKS_PATH;
+    if (!guarded) guardOff = 1;
+    log.plain(guarded ? ok("OK: commit guard is on") : bad("Commit guard is off: secrets would not be blocked"));
+  }
 
   log.plain("");
   log.info("Checking environment...");
@@ -134,6 +170,8 @@ export async function runVerify(ctx: Context): Promise<number> {
     [counts["not-symlink"], "Not a symlink", colors.red],
     [counts["source-missing"], "Source missing", colors.red],
     [stale.length, "Stale link", colors.red],
+    [emptySubmodules.length, "Submodule not checked out", colors.red],
+    [guardOff, "Commit guard off", colors.red],
   ];
   for (const [count, label, color] of issueLines) {
     if (count > 0) log.plain(`  ${color}${count} ${label}${colors.reset}`);
@@ -148,9 +186,10 @@ export async function runVerify(ctx: Context): Promise<number> {
   );
 
   log.plain("");
-  const symlinkIssues = counts.missing + counts.wrong + counts["not-symlink"] + counts["source-missing"] + stale.length;
+  const symlinkIssues =
+    counts.missing + counts.wrong + counts["not-symlink"] + counts["source-missing"] + stale.length + emptySubmodules.length + guardOff;
   if (symlinkIssues > 0) {
-    log.info("Run 'bun run setup' to fix missing or incorrect symlinks (remove stale links by hand)");
+    log.info("Run 'bun run setup' to fix symlinks, submodules and the commit guard (remove stale links by hand)");
     return 1;
   }
   log.success(envIssues > 0 ? "All symlinks are correctly configured!" : "All checks passed!");

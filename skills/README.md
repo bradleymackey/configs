@@ -20,6 +20,5 @@ and change the commit above.
 2. Add `<name>` to `GLOBAL_SKILLS` in `install/symlinks.ts`.
 3. Run `bun run setup:dotfiles`.
 
-If a machine already has a real folder with the same name in either skills directory, delete that
-folder first. Otherwise the installer keeps it beside the link as `<name>.backup.<timestamp>`, and
-agents may load both.
+If a machine already has a real folder with the same name in either skills directory, the installer
+moves it to `~/.claude/skills.backup/` or `~/.agents/skills.backup/`, where agents don't load it.

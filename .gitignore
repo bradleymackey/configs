@@ -5,6 +5,25 @@
 **/*key*.json
 **/.*_history
 **/.bash_secrets
+**/.profile
+**/.netrc
+**/.npmrc
+**/.env
+**/.env.*
+**/.git-credentials
+**/.ssh/
+**/id_rsa*
+**/id_ed25519*
+
+# Private data (.githooks/private-paths blocks more, even with `git add -f`)
+**/.viminfo
+**/.lesshst
+**/.histfile
+**/.bash_sessions/
+**/.zsh_sessions/
+**/*.sqlite
+**/*.db
+**/*.shada
 
 # Dependencies
 node_modules/

@@ -13,10 +13,13 @@ This document describes the Bun-based installation system for managing dotfiles 
 ## Architecture
 
 ```
+bootstrap.sh        New Mac: Command Line Tools, Bun, clone, preview, then ask to run setup
+.githooks/          Commit guard: blocks secrets and private files (rules in .gitleaks.toml)
 install/
   install.ts        CLI entry point: install / --dry-run / --verify
   symlinks.ts       The symlink manifest (single source of truth)
   verify.ts         Verification mode, stale-link detection, required tools
+  git-hooks.ts      Turns on the commit guard (core.hooksPath)
   node.ts           Global pnpm packages (+ deprecation audit)
   rust.ts           rustup, components, cargo tools
   macos/macos.ts    macOS `defaults` settings, login shell (`chsh` to /bin/bash)
@@ -40,8 +43,8 @@ commands with `mutates: true` are only printed as `Would run: …`. Filesystem c
 
 ## New Mac
 
-See "New Mac" in `README.md` for the bootstrap order (Command Line Tools, Bun, HTTPS clone,
-setup, then the manual follow-ups). Things setup handles for a fresh machine:
+`bootstrap.sh` does the bootstrap order in "New Mac" in `README.md` (Command Line Tools, Bun, HTTPS
+clone, setup); the manual follow-ups are listed there too. Things setup handles for a fresh machine:
 
 - The Homebrew installer and `chsh` run with the terminal's stdin (`interactive: true`), so they
   can prompt for a password; without a TTY the Homebrew installer aborts on `sudo`
@@ -86,21 +89,26 @@ Output shows:
 - ✗ **Wrong target** (red): Symlink points to the wrong location (or nowhere)
 - ✗ **Not a symlink** (red): Regular file/directory exists instead
 - ✗ **Source missing** (red): Source file doesn't exist in configs
-- ✗ **Stale link** (red): A symlink in `~` or `~/.config` that is dangling, or points into
-  this repo but isn't in the manifest (e.g. left behind by a removed config)
+- ✗ **Stale link** (red): A symlink in `~`, `~/.config`, `~/.claude/skills` or `~/.agents/skills`
+  that is dangling, or points into this repo but isn't in the manifest (e.g. left behind by a
+  removed config or skill)
+- ✗ **Submodule not checked out** (red): The submodule's directory has no files
+- ✗ **Commit guard off** (red): The hooks in `.githooks/` are not enabled for this clone
 
 It also checks the environment (tmux, bash as login shell, SSH git remote, required tools,
 fzf bindings). Environment issues are reported but don't fail verification.
 
 Exit codes:
-- `0`: All symlinks are correctly configured
-- `1`: Symlink issues found (run `bun run setup` to fix; remove stale links by hand)
+- `0`: Symlinks, submodules and the commit guard are all fine
+- `1`: Any red or yellow symlink, submodule or commit guard issue above (run `bun run setup` to fix; remove stale links by hand)
 
 ### Idempotency and Backups
 
 - Correct symlinks are detected and left untouched
 - Anything else at a target (file, directory, wrong or dangling link) is renamed to
-  `<target>.backup.<timestamp>` before the link is created
+  `<target>.backup.<timestamp>` before the link is created. Skills are moved to
+  `~/.claude/skills.backup/` or `~/.agents/skills.backup/` instead, so agents don't load the backup
+- A failed submodule update is reported in the summary and makes setup exit with 1
 - Links are created with `symlinkSync`, so an existing directory link is never followed
   (the old `ln -s` implementation could write links *inside* the repo)
 
@@ -153,6 +161,10 @@ bun run typecheck   # tsc --noEmit
 - **`test/integration/dry-run-safety.test.ts`**: full `--dry-run` (and each standalone script)
   with stub `brew`/`pnpm`/`npm`/`rustup`/`cargo`/`defaults`/`curl`/`git` on PATH; fails if
   anything other than a read-only probe ran, or if HOME or the fixture changed.
+- **`test/integration/commit-guard.test.ts`**: real commits and pushes of fake secrets and private
+  files in throwaway repos, plus a scan of this repo's files. Secret tests are skipped without gitleaks.
+- **`test/integration/bootstrap.test.ts`**: `bootstrap.sh` under `/bin/bash` with stubs and a
+  throwaway HOME, including the prompt in a pseudo-terminal.
 - **`test/repo/hygiene.test.ts`**: every tracked entry in `home/` is linked or explicitly
   excluded, no self-referential symlinks, vimdid stays gitignored, the Brewfile provides every
   required tool and taps every third-party formula, no npm lifecycle scripts.

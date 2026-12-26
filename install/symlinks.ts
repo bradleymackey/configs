@@ -24,7 +24,8 @@ export const GLOBAL_SKILLS = [
   "takeover",
 ];
 
-const SKILL_DIRS = [".claude/skills", ".agents/skills"];
+/** Relative to HOME. verify scans these for stale links too. */
+export const SKILL_DIRS = [".claude/skills", ".agents/skills"];
 
 /**
  * Tracked entries in home/ and home/.config/ that are deliberately NOT
@@ -45,7 +46,12 @@ export function getSymlinks(configsRoot: string, home: string, platform: NodeJS.
     ...XDG_CONFIGS.map((f) => ({ source: join(configPath, f), target: join(home, ".config", f) })),
     { source: join(configPath, "nvim", "vimdid"), target: join(home, ".vimdid") },
     ...SKILL_DIRS.flatMap((dir) =>
-      GLOBAL_SKILLS.map((name) => ({ source: join(configsRoot, "skills", name), target: join(home, dir, name) })),
+      GLOBAL_SKILLS.map((name) => ({
+        source: join(configsRoot, "skills", name),
+        target: join(home, dir, name),
+        // Agents would load a backup left inside the skills directory as a second skill
+        backupDir: join(home, `${dir}.backup`),
+      })),
     ),
   ];
 

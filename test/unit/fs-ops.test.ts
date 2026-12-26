@@ -133,6 +133,30 @@ describe("safeSymlink", () => {
     expect(readFileSync(join(ctx.home, backups(ctx.home)[0]), "utf8")).toBe("user data");
   });
 
+  test("backupDir keeps the replaced item out of the target's directory", () => {
+    const { ctx, source } = setup();
+    const target = join(ctx.home, "skills", "mine");
+    const backupDir = join(ctx.home, "skills.backup");
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, "SKILL.md"), "my version");
+
+    expect(safeSymlink(ctx, { source, target, backupDir })).toBe("replaced");
+
+    expect(readdirSync(join(ctx.home, "skills"))).toEqual(["mine"]);
+    const [backup] = backups(backupDir);
+    expect(readFileSync(join(backupDir, backup, "SKILL.md"), "utf8")).toBe("my version");
+    expect(ctx.summary.at(-1)?.detail).toBe(`backup: ~/skills.backup/${backup}`);
+  });
+
+  test("leaves the target alone when backupDir can't be created", () => {
+    const { ctx, source, target } = setup();
+    writeFileSync(target, "user data");
+    writeFileSync(join(ctx.home, "blocker"), "");
+    expect(safeSymlink(ctx, { source, target, backupDir: join(ctx.home, "blocker", "sub") })).toBe("failed");
+    expect(readFileSync(target, "utf8")).toBe("user data");
+    expect(ctx.summary.at(-1)?.detail).toBe("backup directory missing");
+  });
+
   test("dry-run plans a create and writes nothing", () => {
     const { ctx, spec } = setup(true);
     const before = snapshotTree(ctx.home);

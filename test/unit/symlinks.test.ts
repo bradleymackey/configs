@@ -52,7 +52,11 @@ describe("getSymlinks", () => {
   test("links each global skill for Claude Code and other agents", () => {
     const links = getSymlinks(ROOT, HOME, "linux");
     for (const dir of [".claude", ".agents"]) {
-      expect(links).toContainEqual({ source: "/configs/skills/file-pr", target: `/Users/me/${dir}/skills/file-pr` });
+      expect(links).toContainEqual({
+        source: "/configs/skills/file-pr",
+        target: `/Users/me/${dir}/skills/file-pr`,
+        backupDir: `/Users/me/${dir}/skills.backup`,
+      });
     }
   });
 

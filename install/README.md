@@ -48,11 +48,12 @@ console.log(renderSummary(ctx.summary));
 
 | Module | Step | Notes |
 |---|---|---|
+| `git-hooks.ts` | `enableGitHooks(ctx)` | points `core.hooksPath` at `.githooks/` for this clone |
 | `node.ts` | `syncNodePackages(ctx)` | `auditNodePackages` (drops/uninstalls deprecated) then `installNodePackages` |
 | `rust.ts` | `installRust(ctx)` | rustup, components, deprecated component removal, `cargo-edit` |
 | `macos/brew.ts` | `installBrew(ctx)`, `auditBrewfile(ctx)` | also `parseBrewfile`, `parseBundleCheck` |
 | `macos/macos.ts` | `configureMacOS(ctx)` | `setupMacOS` (reads each `defaults` value first; only writes differences) then `setupLoginShell` (`chsh -s /bin/bash` if needed) |
-| `verify.ts` | `runVerify(ctx)` | also `findStaleLinks`, `REQUIRED_TOOLS` |
+| `verify.ts` | `runVerify(ctx)` | also `findStaleLinks`, `findEmptySubmodules`, `REQUIRED_TOOLS` |
 | `symlinks.ts` | `getSymlinks(root, home, platform)` | the manifest, plus `UNLINKED_ENTRIES` |
 
 ## Rules for new code

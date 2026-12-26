@@ -11,6 +11,7 @@
     "dry-run": "bun install/install.ts --dry-run",
     "verify": "bun install/install.ts --verify",
     "usage": "bun install/install.ts --help",
+    "scan:history": "gitleaks git --redact --verbose .",
     "typecheck": "tsc --noEmit -p .",
     "test": "bun test --coverage",
     "test:watch": "bun test --watch",

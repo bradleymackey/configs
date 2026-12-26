@@ -93,14 +93,31 @@ describe("runInstall", () => {
     expect(ctx.summary.some((i) => i.status === "planned")).toBe(true);
   });
 
-  test("updates submodules when the root is a git repo, and warns if that fails", async () => {
+  test("updates submodules and turns on the commit guard when the root is a git repo", async () => {
     const root = makeFixtureRoot();
     mkdirSync(join(root, ".git"));
-    const fake = new FakeRunner().on("git -C", { exitCode: 1 });
+    const fake = new FakeRunner();
+    expect(await runInstall(makeCtx({ configsRoot: root, fake }), true)).toBe(0);
+    expect(fake.mutatingCommands()).toEqual([
+      `git -C ${root} submodule update --init --recursive`,
+      `git -C ${root} config --local core.hooksPath .githooks`,
+    ]);
+  });
+
+  test.each([
+    ["Cloning into 'x'...\nfatal: unable to access\n", "fatal: unable to access"],
+    ["", "git exited with code 1"],
+  ])("a failed submodule update fails the run but still links dotfiles (stderr %j)", async (stderr, detail) => {
+    const root = makeFixtureRoot();
+    mkdirSync(join(root, ".git"));
+    const fake = new FakeRunner().on(`git -C ${root} submodule`, { exitCode: 1, stderr });
     const ctx = makeCtx({ configsRoot: root, fake });
-    await runInstall(ctx, true);
-    expect(fake.mutatingCommands()).toEqual([`git -C ${root} submodule update --init --recursive`]);
+
+    expect(await runInstall(ctx, true)).toBe(1);
+
     expect(ctx.logger.text()).toContain("Failed to update git submodules (continuing)");
+    expect(ctx.summary).toContainEqual({ category: "Package step", name: "Git submodules", status: "failed", detail });
+    for (const { source, target } of getSymlinks(root, ctx.home, "darwin")) expect(readlinkSync(target)).toBe(source);
   });
 
   test("returns 1 when anything fails", async () => {

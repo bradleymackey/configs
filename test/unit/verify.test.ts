@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { safeSymlink } from "../../install/lib/fs-ops.ts";
 import { getSymlinks } from "../../install/symlinks.ts";
-import { findStaleLinks, REQUIRED_TOOLS, runVerify } from "../../install/verify.ts";
+import { findEmptySubmodules, findStaleLinks, REQUIRED_TOOLS, runVerify } from "../../install/verify.ts";
 import { cleanupTempDirs, FakeRunner, makeCtx, makeFixtureRoot, tempDir } from "../helpers.ts";
 
 afterEach(cleanupTempDirs);
@@ -31,8 +31,39 @@ describe("findStaleLinks", () => {
     ]);
   });
 
+  test.each([".claude/skills", ".agents/skills"])("reports removed skills still linked in ~/%s", (dir) => {
+    const home = tempDir();
+    const root = makeFixtureRoot();
+    mkdirSync(join(home, dir), { recursive: true });
+    symlinkSync(join(root, "skills", "removed"), join(home, dir, "removed"));
+    symlinkSync(join(root, "skills", "file-pr"), join(home, dir, "old-name"));
+    mkdirSync(join(home, dir, "not-ours"));
+
+    expect(findStaleLinks(home, root, new Set()).map((s) => [s.path, s.reason])).toEqual([
+      [join(home, dir, "old-name"), "not managed by configs"],
+      [join(home, dir, "removed"), "dangling"],
+    ]);
+  });
+
   test("copes with a missing ~/.config", () => {
     expect(findStaleLinks(tempDir(), "/configs", new Set())).toEqual([]);
+  });
+});
+
+describe("findEmptySubmodules", () => {
+  test("reports submodules that are missing, empty or have no files checked out", () => {
+    const root = tempDir();
+    const paths = ["ok", "empty", "only-git", "missing", "no-git"];
+    writeFileSync(join(root, ".gitmodules"), paths.map((p) => `[submodule "${p}"]\n\tpath = ${p}\n\turl = https://x/${p}\n`).join(""));
+    for (const p of ["ok", "empty", "only-git", "no-git"]) mkdirSync(join(root, p));
+    for (const p of ["ok", "only-git"]) writeFileSync(join(root, p, ".git"), "gitdir: x");
+    for (const p of ["ok", "no-git"]) writeFileSync(join(root, p, "README.md"), "");
+
+    expect(findEmptySubmodules(root)).toEqual(["empty", "only-git", "missing", "no-git"]);
+  });
+
+  test("finds nothing when the repo has no submodules", () => {
+    expect(findEmptySubmodules(tempDir())).toEqual([]);
   });
 });
 
@@ -94,6 +125,28 @@ describe("runVerify", () => {
     expect(ctx.logger.text()).toContain("Could not determine git remote URL");
     expect(ctx.logger.text()).not.toContain("fzf shell completions");
     expect(ctx.logger.text()).toContain("3 issues");
+  });
+
+  test("fails when a submodule is not checked out", async () => {
+    const { ctx, root, install } = setup();
+    install();
+    writeFileSync(join(root, ".gitmodules"), '[submodule "x"]\n\tpath = home/x\n');
+    expect(await runVerify(ctx)).toBe(1);
+    expect(ctx.logger.text()).toContain("Submodule not checked out: home/x");
+    expect(ctx.logger.text()).toContain("1 Submodule not checked out");
+  });
+
+  test.each([
+    [".githooks\n", 0, "OK: commit guard is on"],
+    ["", 1, "1 Commit guard off"],
+    ["/elsewhere\n", 1, "1 Commit guard off"],
+  ])("checks the commit guard in a git repo (core.hooksPath %j)", async (stdout, exitCode, message) => {
+    const { ctx, root, install, fake } = setup({ remote: { stdout } });
+    install();
+    mkdirSync(join(root, ".git"));
+    expect(await runVerify(ctx)).toBe(exitCode);
+    expect(ctx.logger.text()).toContain(message);
+    expect(fake.mutatingCommands()).toEqual([]);
   });
 
   test("fails with a count per problem type", async () => {
