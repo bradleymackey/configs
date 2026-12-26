@@ -73,7 +73,7 @@ main() {
   local answer=""
   read -r -p "Run the full setup now? [y/N] " answer || true
   case "$answer" in
-    [yY] | [yY][eE][sS]) bun run setup ;;
+    [yY] | [yY][eE][sS]) bun run setup --yes ;; # already asked
     *) info "Stopped. To install later: cd $CONFIGS_DIR && bun run setup" ;;
   esac
 }

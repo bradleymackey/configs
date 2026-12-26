@@ -53,7 +53,8 @@ Then:
 - Log out and back in: key repeat, Dock position and the login shell apply on the next login
 - Create an SSH key, add it to GitHub, then
   `git -C ~/configs remote set-url origin git@github.com:bradleymackey/configs.git`
-- Copy untracked secrets across by hand: `~/.bash_secrets` (sourced by `.bashrc`) and `~/.profile`
+- Copy untracked secrets across by hand: `~/.bash_secrets` (sourced by `.bashrc`) and `~/.profile`,
+  then `chmod 600 ~/.bash_secrets ~/.profile`
 - If macFUSE asks on first use, allow it in System Settings → Privacy & Security
 - Optional: `rm -rf ~/.bun` (Homebrew's `bun` replaces the bootstrap copy) and `fnm install --lts`
   (until then, Homebrew's `node` is used)
@@ -75,6 +76,9 @@ are blocked. For a false positive, add a `gitleaks:allow` comment to the line.
 guard can't recognise everything (a short password, for example), so still read the diff. If a
 secret does get pushed, revoke it: deleting the commit is not enough.
 
+Behind the hooks, CI (`.github/workflows/ci.yml`) scans every commit and runs the tests on each push,
+and GitHub push protection rejects known token formats.
+
 ### Quick Start
 
 ```bash
@@ -88,8 +92,11 @@ bun run verify
 # Preview everything that would change (nothing is modified)
 bun run dry-run
 
-# Install everything
+# Install everything that is missing (asks first; pass --yes to skip the question)
 bun run setup
+
+# Same, and update what is already installed. Preview with: bun run upgrade --dry-run
+bun run upgrade
 
 # Install only dotfiles (skip package installations)
 bun run setup:dotfiles
@@ -109,7 +116,8 @@ All commands are available as `bun run` scripts:
 # Verification & Installation
 bun run verify          # Check symlinks + environment (no changes made)
 bun run dry-run         # Preview every step, including brew/pnpm/rust/macOS settings
-bun run setup           # Install everything (dotfiles + packages)
+bun run setup           # Install what is missing (dotfiles + packages); asks first
+bun run upgrade         # Same, and update installed packages; asks first
 bun run setup:dotfiles  # Install only dotfiles (skip brew, rust, node, etc.)
 bun run setup:verbose   # Install with detailed output
 bun run usage           # Show detailed help and all options
@@ -129,6 +137,8 @@ You can also call the installer directly with flags:
 - `--verify`: Check status of all symlinks without making changes (non-destructive)
 - `--dry-run` or `-d`: Preview changes without making any modifications
 - `--skip-packages` or `-s`: Only create symlinks, skip package installations
+- `--upgrade`: Also update packages that are already installed, and remove deprecated ones
+- `--yes` or `-y`: Don't ask before installing (needed without a terminal)
 - `--verbose` or `-v`: Show detailed output for all operations
 - `--help` or `-h`: Display usage information
 
@@ -148,7 +158,8 @@ bun install/rust.ts --dry-run
   still run so the preview reflects the machine's real state
 - **Verification Mode**: Check symlinks, stale links and required tools without making changes
 - **Idempotent**: Safe to run multiple times without breaking existing setup
-- **Backup Protection**: Automatically backs up existing files before replacing them
+- **Backup Protection**: Automatically backs up existing files before replacing them, and puts them back if linking fails
+- **No surprise upgrades**: `setup` only adds what is missing; `upgrade` updates the rest
 - **Smart Symlinks**: Detects correct links, replaces dangling ones, never writes into linked directories
 - **Type-safe**: Written in TypeScript with full type checking
 

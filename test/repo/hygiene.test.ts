@@ -86,6 +86,26 @@ describe("repo hygiene", () => {
   });
 });
 
+describe("safety settings", () => {
+  const read = (path: string) => Bun.file(join(REPO_ROOT, path)).text();
+
+  test("git never saves passwords in plaintext", async () => {
+    expect(await read("home/.gitconfig")).not.toMatch(/^\s*helper\s*=\s*store/m);
+  });
+
+  test("CI actions are pinned to commits", async () => {
+    const actions = [...(await read(".github/workflows/ci.yml")).matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.filter((a) => !/@[0-9a-f]{40}$/.test(a))).toEqual([]);
+  });
+
+  test("CI tests the Bun version that bootstrap.sh installs", async () => {
+    const pinned = (await read("bootstrap.sh")).match(/^BUN_VERSION="(.+)"$/m)?.[1];
+    expect(pinned).toBeDefined();
+    expect(await read(".github/workflows/ci.yml")).toContain(`bun-version: "${pinned}"`);
+  });
+});
+
 describe("Brewfile", () => {
   const brewfile = () => Bun.file(join(HOME_DIR, "Brewfile")).text().then(parseBrewfile);
 

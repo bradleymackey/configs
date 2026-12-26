@@ -27,17 +27,17 @@ describe("NODE_PACKAGES", () => {
 describe("listGlobalPackages", () => {
   test("parses pnpm's array output", async () => {
     const fake = tools().on("pnpm list", installed("a", "b"));
-    expect([...(await listGlobalPackages(makeCtx({ fake })))]).toEqual(["a", "b"]);
+    expect([...(await listGlobalPackages(makeCtx({ fake })))]).toEqual([["a", "1.0.0"], ["b", "1.0.0"]]);
   });
 
   test("accepts a single object and entries without dependencies", async () => {
     const fake = tools().on("pnpm list", { stdout: JSON.stringify({ dependencies: { a: {} } }) });
-    expect([...(await listGlobalPackages(makeCtx({ fake })))]).toEqual(["a"]);
+    expect([...(await listGlobalPackages(makeCtx({ fake })))]).toEqual([["a", ""]]);
     const empty = tools().on("pnpm list", { stdout: JSON.stringify([{}]) });
     expect((await listGlobalPackages(makeCtx({ fake: empty }))).size).toBe(0);
   });
 
-  test("returns an empty set on errors or garbage", async () => {
+  test("returns nothing on errors or garbage", async () => {
     expect((await listGlobalPackages(makeCtx({ fake: tools().on("pnpm", { exitCode: 1 }) }))).size).toBe(0);
     expect((await listGlobalPackages(makeCtx({ fake: tools().on("pnpm", { stdout: "not json" }) }))).size).toBe(0);
   });
@@ -80,7 +80,7 @@ describe("auditNodePackages", () => {
     const fake = tools("npm")
       .on("pnpm list", installed("old-installed"))
       .on("npm view old-", { stdout: '"gone"' });
-    const result = await auditNodePackages(makeCtx({ fake }), ["keep", "old-installed", "old-absent"]);
+    const result = await auditNodePackages(makeCtx({ upgrade: true, fake }), ["keep", "old-installed", "old-absent"]);
 
     expect(result.packages).toEqual(["keep"]);
     expect(fake.mutatingCommands()).toEqual(["pnpm rm -g old-installed"]);
@@ -90,15 +90,23 @@ describe("auditNodePackages", () => {
     ]);
   });
 
+  test("only an upgrade uninstalls: setup just points out the deprecated package", async () => {
+    const fake = tools("npm").on("pnpm list", installed("old")).on("npm view", { stdout: '"gone"' });
+    const result = await auditNodePackages(makeCtx({ fake }), ["old"]);
+    expect(fake.mutatingCommands()).toEqual([]);
+    expect(result.packages).toEqual([]);
+    expect(result.changes?.[0]).toMatchObject({ status: "skipped", detail: "deprecated, 'bun run upgrade' uninstalls it: gone" });
+  });
+
   test("reports a failed uninstall", async () => {
     const fake = tools("npm").on("pnpm list", installed("old")).on("npm view", { stdout: '"gone"' }).on("pnpm rm", { exitCode: 1 });
-    const result = await auditNodePackages(makeCtx({ fake }), ["old"]);
+    const result = await auditNodePackages(makeCtx({ upgrade: true, fake }), ["old"]);
     expect(result.changes?.[0]).toMatchObject({ status: "failed", detail: "deprecated, removal failed" });
   });
 
   test("dry-run plans the cleanup without uninstalling", async () => {
     const fake = tools("npm").on("pnpm list", installed("old")).on("npm view", { stdout: '"gone"' });
-    const ctx = makeCtx({ dryRun: true, fake });
+    const ctx = makeCtx({ dryRun: true, upgrade: true, fake });
     const result = await auditNodePackages(ctx, ["old", "old-absent"]);
     expect(fake.mutatingCommands()).toEqual([]);
     expect(result.changes?.map((c) => [c.status, c.detail])).toEqual([
@@ -132,12 +140,36 @@ describe("installNodePackages", () => {
     const fake = tools("pnpm").on("pnpm list", () => (listed++ === 0 ? installed("a") : installed("a", "b")));
     const result = await installNodePackages(makeCtx({ fake }), ["a", "b", "c"]);
 
-    expect(fake.mutatingCommands()).toEqual(["pnpm add -g a b c"]);
+    expect(fake.mutatingCommands()).toEqual(["pnpm add -g b c"]);
     expect(result.changes?.map((c) => [c.name, c.status])).toEqual([
       ["a", "unchanged"],
       ["b", "created"],
       ["c", "failed"],
     ]);
+  });
+
+  test("runs nothing when every package is there, even if outdated", async () => {
+    const fake = tools("pnpm").on("pnpm list", installed("a"));
+    expect((await installNodePackages(makeCtx({ fake }), ["a"])).changes?.[0].status).toBe("unchanged");
+    expect(fake.mutatingCommands()).toEqual([]);
+  });
+
+  test("--upgrade updates installed packages and reports the versions", async () => {
+    const versions = (a: string) => ({ stdout: JSON.stringify([{ dependencies: { a: { version: a }, b: { version: "2.0.0" } } }]) });
+    let listed = 0;
+    const fake = tools("pnpm").on("pnpm list", () => versions(listed++ === 0 ? "1.0.0" : "1.1.0"));
+    const result = await installNodePackages(makeCtx({ upgrade: true, fake }), ["a", "b"]);
+    expect(fake.mutatingCommands()).toEqual(["pnpm add -g a b"]);
+    expect(result.changes?.map((c) => [c.name, c.status, c.detail])).toEqual([
+      ["a", "replaced", "1.0.0 → 1.1.0"],
+      ["b", "unchanged", undefined],
+    ]);
+  });
+
+  test("--upgrade --dry-run says installed packages may be updated", async () => {
+    const fake = tools("pnpm").on("pnpm list", installed("a"));
+    const result = await installNodePackages(makeCtx({ upgrade: true, dryRun: true, fake }), ["a", "b"]);
+    expect(result.changes?.map((c) => c.detail)).toEqual(["would update if outdated", "would install"]);
   });
 
   test("reports a failing pnpm add", async () => {
@@ -154,7 +186,7 @@ describe("installNodePackages", () => {
       ["a", "unchanged"],
       ["b", "planned"],
     ]);
-    expect(ctx.logger.text()).toContain("Would run: pnpm add -g a b");
+    expect(ctx.logger.text()).toContain("Would run: pnpm add -g b");
   });
 });
 

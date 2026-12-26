@@ -4,9 +4,10 @@ import { existsSync } from "fs";
 import { join } from "path";
 import type { StepResult, SummaryItem } from "../types.ts";
 import type { Context } from "../lib/context.ts";
+import { downloadAndRun } from "../lib/installer-script.ts";
 import { runStandalone } from "../lib/standalone.ts";
 
-const HOMEBREW_INSTALL = `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`;
+export const HOMEBREW_INSTALL = downloadAndRun("https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh", "/bin/bash");
 
 // Probes must never trigger Homebrew's auto-update (slow, and it mutates the install)
 const BREW_ENV = { HOMEBREW_NO_AUTO_UPDATE: "1" };
@@ -41,7 +42,8 @@ export function brewfilePath(ctx: Context): string {
 }
 
 /**
- * Install Homebrew and packages from the Brewfile
+ * Install Homebrew and packages from the Brewfile. Outdated packages are only
+ * upgraded with ctx.upgrade; `brew bundle` would otherwise do it by default.
  */
 export async function installBrew(ctx: Context): Promise<StepResult> {
   const changes: SummaryItem[] = [];
@@ -77,17 +79,20 @@ export async function installBrew(ctx: Context): Promise<StepResult> {
     return { ok: true, changes };
   }
 
-  const check = await runner.run(["brew", "bundle", "check", "--file", brewfile, "--verbose", "--no-upgrade"], {
+  const mode = ctx.upgrade ? [] : ["--no-upgrade"];
+  const [would, did] = ctx.upgrade ? ["would install or upgrade", "installed or upgraded"] : ["would install", "installed"];
+
+  const check = await runner.run(["brew", "bundle", "check", "--file", brewfile, "--verbose", ...mode], {
     mutates: false,
     env: BREW_ENV,
   });
   const missing = check.exitCode === 0 ? [] : parseBundleCheck(check.stdout + check.stderr);
 
-  const bundle = await runner.run(["brew", "bundle", "--file", brewfile], { mutates: true, stream: true });
+  const bundle = await runner.run(["brew", "bundle", "--file", brewfile, ...mode], { mutates: true, stream: true });
   if (ctx.dryRun) {
     changes.push(
       missing.length > 0
-        ? { category: "Package step", name: "Brewfile bundle", status: "planned", detail: `would install: ${missing.join(", ")}` }
+        ? { category: "Package step", name: "Brewfile bundle", status: "planned", detail: `${would}: ${missing.join(", ")}` }
         : { category: "Package step", name: "Brewfile bundle", status: "unchanged", detail: "all dependencies satisfied" },
     );
   } else if (bundle.exitCode !== 0) {
@@ -95,7 +100,7 @@ export async function installBrew(ctx: Context): Promise<StepResult> {
   } else {
     changes.push(
       missing.length > 0
-        ? { category: "Package step", name: "Brewfile bundle", status: "created", detail: `installed: ${missing.join(", ")}` }
+        ? { category: "Package step", name: "Brewfile bundle", status: "created", detail: `${did}: ${missing.join(", ")}` }
         : { category: "Package step", name: "Brewfile bundle", status: "unchanged" },
     );
   }

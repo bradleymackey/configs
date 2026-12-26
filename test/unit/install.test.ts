@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, readlinkSync } from "fs";
 import { join } from "path";
-import { HELP, main, runInstall } from "../../install/install.ts";
+import { askInTerminal, HELP, main, runInstall } from "../../install/install.ts";
 import { NODE_PACKAGES } from "../../install/node.ts";
 import { getSymlinks } from "../../install/symlinks.ts";
 import { cleanupTempDirs, FakeRunner, makeCtx, makeFixtureRoot, snapshotTree, tempDir } from "../helpers.ts";
@@ -25,6 +25,7 @@ function upToDateMachine(prefix: string, overrides: [string, object][] = []) {
     .on("defaults read NSGlobalDomain InitialKeyRepeat", { stdout: "12" })
     .on("defaults read NSGlobalDomain KeyRepeat", { stdout: "1" })
     .on("dscl . -read", { stdout: "UserShell: /bin/bash\n" })
+    .on("rustup toolchain list", { stdout: "stable-x\n" })
     .on("rustup component list", { stdout: "rust-src\nclippy-x\nrustfmt-x\n" })
     .on("cargo install --list", { stdout: "cargo-edit v1.0.0:\n" });
 }
@@ -54,7 +55,7 @@ describe("runInstall", () => {
     for (const step of ["macOS system settings", "Homebrew installation", "Brewfile deprecation audit", "Node.js packages", "Rust toolchain"]) {
       expect(text).toContain(`Running: ${step}`);
     }
-    expect(fake.mutatingCommands()).toContain(`brew bundle --file ${join(root, "home", "Brewfile")}`);
+    expect(fake.mutatingCommands()).toContain(`brew bundle --file ${join(root, "home", "Brewfile")} --no-upgrade`);
   });
 
   test("skips the macOS steps elsewhere", async () => {
@@ -72,7 +73,7 @@ describe("runInstall", () => {
       ["defaults read com.apple.dock", { stdout: "bottom" }],
       ["dscl . -read", { stdout: "UserShell: /bin/zsh\n" }],
     ]);
-    const ctx = makeCtx({ dryRun: true, configsRoot: root, fake, env: { USER: "tester" } });
+    const ctx = makeCtx({ dryRun: true, upgrade: true, configsRoot: root, fake, env: { USER: "tester" } });
     const home = snapshotTree(ctx.home);
     const fixture = snapshotTree(root);
 
@@ -126,6 +127,23 @@ describe("runInstall", () => {
   });
 });
 
+describe("askInTerminal", () => {
+  test("asks in a terminal, and never assumes yes without one", () => {
+    const original = process.stdin.isTTY;
+    const prompt = spyOn(globalThis, "confirm").mockReturnValue(true);
+    try {
+      process.stdin.isTTY = false;
+      expect(askInTerminal("Continue?")).toBeNull();
+      expect(prompt).not.toHaveBeenCalled();
+      process.stdin.isTTY = true;
+      expect(askInTerminal("Continue?")).toBe(true);
+    } finally {
+      process.stdin.isTTY = original;
+      prompt.mockRestore();
+    }
+  });
+});
+
 describe("main", () => {
   const capture = () => {
     const out = spyOn(console, "log").mockImplementation(() => {});
@@ -163,6 +181,39 @@ describe("main", () => {
       const env = { HOME: home, CONFIGS_ROOT: makeFixtureRoot(), PATH: "/usr/bin:/bin" };
       expect(await main(["--dry-run", "--skip-packages"], env)).toBe(0);
       expect(snapshotTree(home)).toEqual([]);
+    } finally {
+      io.restore();
+    }
+  });
+
+  test.each([
+    [false, "Stopped. Nothing was changed."],
+    [null, "Pass --yes to install without asking"],
+  ])("changes nothing unless the answer is yes (answer: %p)", async (answer, message) => {
+    const io = capture();
+    const home = tempDir();
+    try {
+      const env = { HOME: home, CONFIGS_ROOT: makeFixtureRoot(), PATH: "" };
+      expect(await main([], env, () => answer)).toBe(1);
+      expect(await main(["--upgrade"], env, () => answer)).toBe(1);
+      expect(io.text()).toContain(message);
+      expect(io.text()).toContain("bun run upgrade --dry-run");
+      expect(snapshotTree(home)).toEqual([]);
+    } finally {
+      io.restore();
+    }
+  });
+
+  test("links dotfiles without asking, because that is backed up and installs nothing", async () => {
+    const io = capture();
+    const home = tempDir();
+    const ask = () => {
+      throw new Error("should not ask");
+    };
+    try {
+      const env = { HOME: home, CONFIGS_ROOT: makeFixtureRoot(), PATH: "" };
+      expect(await main(["--skip-packages"], env, ask)).toBe(0);
+      expect(snapshotTree(home)).not.toEqual([]);
     } finally {
       io.restore();
     }

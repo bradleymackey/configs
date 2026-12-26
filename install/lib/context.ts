@@ -30,6 +30,8 @@ export type Logger = {
 export type Context = {
   dryRun: boolean;
   verbose: boolean;
+  /** Update what is already installed; otherwise steps only add what is missing */
+  upgrade: boolean;
   home: string;
   configsRoot: string;
   platform: NodeJS.Platform;
@@ -44,6 +46,8 @@ export type CliOptions = {
   skipPackages: boolean;
   verbose: boolean;
   verify: boolean;
+  upgrade: boolean;
+  yes: boolean;
   help: boolean;
 };
 
@@ -56,14 +60,21 @@ export function parseCliArgs(argv: string[]): CliOptions {
       "skip-packages": { type: "boolean", short: "s", default: false },
       verbose: { type: "boolean", short: "v", default: false },
       verify: { type: "boolean", default: false },
+      upgrade: { type: "boolean", default: false },
+      yes: { type: "boolean", short: "y", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
+  if (values.upgrade && values["skip-packages"]) {
+    throw new Error("--upgrade updates packages, so it can't be combined with --skip-packages");
+  }
   return {
     dryRun: values["dry-run"] as boolean,
     skipPackages: values["skip-packages"] as boolean,
     verbose: values.verbose as boolean,
     verify: values.verify as boolean,
+    upgrade: values.upgrade as boolean,
+    yes: values.yes as boolean,
     help: values.help as boolean,
   };
 }
@@ -85,7 +96,7 @@ export function defaultConfigsRoot(env: Env): string {
 }
 
 export function createContext(
-  options: Pick<CliOptions, "dryRun" | "verbose">,
+  options: Pick<CliOptions, "dryRun" | "verbose"> & Partial<Pick<CliOptions, "upgrade">>,
   env: Env,
   overrides: Partial<Pick<Context, "runner" | "log" | "platform">> = {},
 ): Context {
@@ -94,6 +105,7 @@ export function createContext(
   return {
     dryRun: options.dryRun,
     verbose: options.verbose,
+    upgrade: options.upgrade ?? false,
     home: env.HOME || "~",
     configsRoot: defaultConfigsRoot(env),
     platform: overrides.platform ?? process.platform,

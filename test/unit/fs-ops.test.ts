@@ -207,6 +207,38 @@ describe("safeSymlink", () => {
     expect(ctx.summary.at(-1)?.detail).toContain("EACCES");
   });
 
+  test("puts the original back when the link can't be created", () => {
+    const { ctx, spec, target } = setup();
+    writeFileSync(target, "user data");
+    const spy = spyOn(fsImpl, "symlinkSync").mockImplementationOnce(() => {
+      throw new Error("ENOSPC");
+    });
+    try {
+      expect(safeSymlink(ctx, spec)).toBe("failed");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(readFileSync(target, "utf8")).toBe("user data");
+    expect(backups(ctx.home)).toEqual([]);
+  });
+
+  test("says where the original is when it can't be put back", () => {
+    const { ctx, spec, target } = setup();
+    writeFileSync(target, "user data");
+    const link = spyOn(fsImpl, "symlinkSync").mockImplementationOnce(() => {
+      mkdirSync(join(target, "in-the-way"), { recursive: true }); // makes the real rename back fail
+      throw new Error("ENOSPC");
+    });
+    try {
+      expect(safeSymlink(ctx, spec)).toBe("failed");
+    } finally {
+      link.mockRestore();
+    }
+    const [backup] = backups(ctx.home);
+    expect(readFileSync(join(ctx.home, backup), "utf8")).toBe("user data");
+    expect(ctx.logger.text()).toContain(`the original is at ${join(ctx.home, backup)}`);
+  });
+
   test("reports backup failures and leaves the target in place", () => {
     const { ctx, spec, target } = setup();
     writeFileSync(target, "user data");

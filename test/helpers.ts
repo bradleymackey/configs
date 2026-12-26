@@ -91,7 +91,7 @@ export function captureLogger(): CapturedLogger {
 export type TestContext = Context & { fake: FakeRunner; logger: CapturedLogger };
 
 export function makeCtx(
-  options: { dryRun?: boolean; verbose?: boolean; home?: string; configsRoot?: string; platform?: NodeJS.Platform; env?: Env; fake?: FakeRunner } = {},
+  options: { dryRun?: boolean; verbose?: boolean; upgrade?: boolean; home?: string; configsRoot?: string; platform?: NodeJS.Platform; env?: Env; fake?: FakeRunner } = {},
 ): TestContext {
   const fake = options.fake ?? new FakeRunner();
   const logger = captureLogger();
@@ -101,7 +101,7 @@ export function makeCtx(
     PATH: "/fake/bin",
     ...options.env,
   };
-  const ctx = createContext({ dryRun: options.dryRun ?? false, verbose: options.verbose ?? false }, env, {
+  const ctx = createContext({ dryRun: options.dryRun ?? false, verbose: options.verbose ?? false, upgrade: options.upgrade }, env, {
     runner: fake,
     log: logger,
     platform: options.platform ?? "darwin",

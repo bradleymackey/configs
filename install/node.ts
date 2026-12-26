@@ -4,6 +4,7 @@ import { join } from "path";
 import type { StepResult, SummaryItem } from "./types.ts";
 import type { Context } from "./lib/context.ts";
 import { runStandalone } from "./lib/standalone.ts";
+import { PLANNED_UPGRADE, versionChange } from "./lib/versions.ts";
 
 // pyright is installed by Homebrew (see home/Brewfile), not here
 export const NODE_PACKAGES = [
@@ -23,19 +24,22 @@ export const NODE_PACKAGES = [
 
 export type NodeAuditResult = StepResult & { packages: string[] };
 
-export async function listGlobalPackages(ctx: Context): Promise<Set<string>> {
+/** Installed global packages, name to version */
+export async function listGlobalPackages(ctx: Context): Promise<Map<string, string>> {
   // pnpm list --json prints an array of objects; each has a `dependencies` map
   const result = await ctx.runner.run(["pnpm", "list", "-g", "--depth", "0", "--json"], { mutates: false });
-  if (result.exitCode !== 0) return new Set();
+  if (result.exitCode !== 0) return new Map();
   try {
     const parsed = JSON.parse(result.stdout);
-    const names = new Set<string>();
+    const packages = new Map<string, string>();
     for (const entry of Array.isArray(parsed) ? parsed : [parsed]) {
-      for (const name of Object.keys(entry?.dependencies ?? {})) names.add(name);
+      for (const [name, info] of Object.entries<{ version?: string }>(entry?.dependencies ?? {})) {
+        packages.set(name, info.version ?? "");
+      }
     }
-    return names;
+    return packages;
   } catch {
-    return new Set();
+    return new Map();
   }
 }
 
@@ -57,7 +61,7 @@ export async function checkDeprecated(ctx: Context, pkg: string): Promise<string
 
 /**
  * Audit pnpm global packages for deprecation warnings. Deprecated packages
- * are dropped from the returned install list and uninstalled if present.
+ * are dropped from the returned install list, and uninstalled by an upgrade.
  */
 export async function auditNodePackages(ctx: Context, packages: string[] = NODE_PACKAGES): Promise<NodeAuditResult> {
   if (!ctx.runner.which("npm")) {
@@ -87,6 +91,10 @@ export async function auditNodePackages(ctx: Context, packages: string[] = NODE_
       });
       continue;
     }
+    if (!ctx.upgrade) {
+      changes.push({ category: "Cleanup", name: pkg, status: "skipped", detail: `deprecated, 'bun run upgrade' uninstalls it: ${message}` });
+      continue;
+    }
     const remove = await ctx.runner.run(["pnpm", "rm", "-g", pkg], { mutates: true });
     changes.push(
       ctx.dryRun
@@ -105,7 +113,7 @@ export async function auditNodePackages(ctx: Context, packages: string[] = NODE_
 }
 
 /**
- * Install global Node.js packages via pnpm
+ * Install missing global Node.js packages via pnpm, and update the rest if ctx.upgrade
  */
 export async function installNodePackages(ctx: Context, packages: string[] = NODE_PACKAGES): Promise<StepResult> {
   if (packages.length === 0) {
@@ -126,32 +134,21 @@ export async function installNodePackages(ctx: Context, packages: string[] = NOD
   }
 
   const before = await listGlobalPackages(ctx);
-  const add = await ctx.runner.run(["pnpm", "add", "-g", ...packages], { mutates: true, stream: true });
-
-  if (ctx.dryRun) {
-    return {
-      ok: true,
-      changes: packages.map((pkg) =>
-        before.has(pkg)
-          ? { category: "Package step", name: pkg, status: "unchanged" }
-          : { category: "Package step", name: pkg, status: "planned", detail: "would install" },
-      ),
-    };
+  // `pnpm add` moves an installed package to the latest version, so only name those when upgrading
+  const wanted = ctx.upgrade ? packages : packages.filter((pkg) => !before.has(pkg));
+  if (wanted.length > 0) {
+    const add = await ctx.runner.run(["pnpm", "add", "-g", ...wanted], { mutates: true, stream: true });
+    if (add.exitCode !== 0) return { ok: false, error: "pnpm add -g returned non-zero" };
   }
 
-  if (add.exitCode !== 0) {
-    return { ok: false, error: "pnpm add -g returned non-zero" };
-  }
-
-  const after = await listGlobalPackages(ctx);
-  return {
-    ok: true,
-    changes: packages.map((pkg) => ({
-      category: "Package step",
-      name: pkg,
-      status: before.has(pkg) ? "unchanged" : after.has(pkg) ? "created" : "failed",
-    })),
+  const after = ctx.dryRun || wanted.length === 0 ? before : await listGlobalPackages(ctx);
+  const change = (pkg: string): Pick<SummaryItem, "status" | "detail"> => {
+    if (!wanted.includes(pkg)) return { status: "unchanged" };
+    if (ctx.dryRun) return before.has(pkg) ? PLANNED_UPGRADE : { status: "planned", detail: "would install" };
+    if (!after.has(pkg)) return { status: "failed" };
+    return before.has(pkg) ? versionChange(before.get(pkg), after.get(pkg)) : { status: "created" };
   };
+  return { ok: true, changes: packages.map((pkg) => ({ category: "Package step", name: pkg, ...change(pkg) })) };
 }
 
 /**

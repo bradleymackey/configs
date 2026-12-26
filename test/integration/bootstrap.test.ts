@@ -76,12 +76,12 @@ describe("bootstrap.sh", () => {
 
   test.each([["y\n"], ["YES\n"]])("runs setup when the answer is %j", async (answer) => {
     expect((await runInTerminal(answer)).exitCode).toBe(0);
-    expect(calls().filter((c) => c.startsWith("bun"))).toEqual(["bun run dry-run", "bun run setup"]);
+    expect(calls().filter((c) => c.startsWith("bun"))).toEqual(["bun run dry-run", "bun run setup --yes"]);
   });
 
   test.each([["n\n"], ["\n"], ["\u0004"]])("does not run setup when the answer is %j", async (answer) => {
     expect((await runInTerminal(answer)).exitCode).toBe(0);
-    expect(calls()).not.toContain("bun run setup");
+    expect(calls().filter((c) => c.startsWith("bun"))).toEqual(["bun run dry-run"]);
   });
 
   test("stops when the preview reports problems", () => {

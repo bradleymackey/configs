@@ -14,21 +14,27 @@ afterEach(cleanupTempDirs);
 
 describe("parseCliArgs", () => {
   test("defaults every flag to false", () => {
-    expect(parseCliArgs([])).toEqual({ dryRun: false, skipPackages: false, verbose: false, verify: false, help: false });
+    expect(parseCliArgs([])).toEqual({ dryRun: false, skipPackages: false, verbose: false, verify: false, upgrade: false, yes: false, help: false });
   });
 
   test("parses long flags", () => {
-    expect(parseCliArgs(["--dry-run", "--skip-packages", "--verbose", "--verify", "--help"])).toEqual({
+    expect(parseCliArgs(["--dry-run", "--upgrade", "--verbose", "--verify", "--yes", "--help"])).toEqual({
       dryRun: true,
-      skipPackages: true,
+      skipPackages: false,
       verbose: true,
       verify: true,
+      upgrade: true,
+      yes: true,
       help: true,
     });
   });
 
   test("parses short flags", () => {
     expect(parseCliArgs(["-d", "-s", "-v", "-h"])).toMatchObject({ dryRun: true, skipPackages: true, verbose: true, help: true });
+  });
+
+  test("rejects --upgrade with --skip-packages, which would silently upgrade nothing", () => {
+    expect(() => parseCliArgs(["--upgrade", "--skip-packages"])).toThrow("can't be combined");
   });
 
   test("rejects unknown flags so typos never fall through to a real install", () => {

@@ -5,9 +5,9 @@
   "description": "Personal development environment configuration and dotfiles",
   "scripts": {
     "setup": "bun install/install.ts",
-    "setup:dry-run": "bun install/install.ts --dry-run",
     "setup:dotfiles": "bun install/install.ts --skip-packages",
     "setup:verbose": "bun install/install.ts --verbose",
+    "upgrade": "bun install/install.ts --upgrade",
     "dry-run": "bun install/install.ts --dry-run",
     "verify": "bun install/install.ts --verify",
     "usage": "bun install/install.ts --help",

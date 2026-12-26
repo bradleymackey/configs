@@ -99,7 +99,7 @@ describe("installBrew", () => {
     const { ctx, fake, brewfile } = setup();
     const result = await installBrew(ctx);
     expect(result.ok).toBe(true);
-    expect(fake.mutatingCommands()).toEqual([`brew bundle --file ${brewfile}`]);
+    expect(fake.mutatingCommands()).toEqual([`brew bundle --file ${brewfile} --no-upgrade`]);
     expect(result.changes).toEqual([
       { category: "Package step", name: "Homebrew", status: "unchanged" },
       { category: "Package step", name: "Brewfile bundle", status: "unchanged" },
@@ -125,6 +125,18 @@ describe("installBrew", () => {
       status: "created",
       detail: "installed: jq, ghostty",
     });
+  });
+
+  test("--upgrade checks for and installs newer versions too, and the preview says so", async () => {
+    for (const dryRun of [false, true]) {
+      const { ctx, fake, brewfile } = setup({ dryRun });
+      ctx.upgrade = true;
+      fake.on("brew bundle check", { exitCode: 1, stdout: MISSING });
+      const result = await installBrew(ctx);
+      expect(fake.commands()).toContain(`brew bundle check --file ${brewfile} --verbose`);
+      expect(fake.mutatingCommands()).toEqual(dryRun ? [] : [`brew bundle --file ${brewfile}`]);
+      expect(result.changes?.[1].detail).toBe(`${dryRun ? "would install or upgrade" : "installed or upgraded"}: jq, ghostty`);
+    }
   });
 
   test("reports a failing brew bundle", async () => {

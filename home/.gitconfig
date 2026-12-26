@@ -98,7 +98,8 @@
     version = 2
 
 [credential]
-	helper = store
+	# macOS Keychain. Never use "store": it saves passwords in plaintext.
+	helper = osxkeychain
 [credential "https://github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential

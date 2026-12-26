@@ -12,7 +12,8 @@ bun run typecheck   # tsc --noEmit
 bun run dry-run     # preview every setup step on this machine (safe: nothing mutates)
 bun run verify      # symlink + environment check, read-only
 bun run scan:history # scan every commit for secrets
-bun run setup       # the real install; only run when asked
+bun run setup       # the real install (adds what is missing); only run when asked
+bun run upgrade     # setup plus updates of installed packages; only run when asked
 bun test test/unit/brew.test.ts   # single file
 ```
 
@@ -47,7 +48,8 @@ tests cannot see:
   `curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | rg 'not a TTY'`.
 
 `bootstrap.sh` is the one-line entry point on a new Mac. Keep it small and bash 3.2 compatible; setup
-logic belongs in `install/`. It pins `BUN_VERSION`: bump it after testing with a newer release.
+logic belongs in `install/`. It pins `BUN_VERSION`: bump it, and the version in
+`.github/workflows/ci.yml`, after testing with a newer release.
 
 Fresh-Mac bootstrap order and the manual follow-up steps (SSH key, secrets, log out and back in)
 are in the "New Mac" section of `README.md`. Keep them in sync with the installer.
@@ -59,6 +61,8 @@ are in the "New Mac" section of `README.md`. Keep them in sync with the installe
   probes so the preview reflects the real machine.
 - Filesystem changes go through `install/lib/fs-ops.ts` (lstat + `symlinkSync`, with a backup
   of anything replaced) or check `ctx.dryRun`. In dry-run, report changes with status `"planned"`.
+- `setup` must never update or remove something already installed: put that behind `ctx.upgrade`.
+- Run downloaded installers through `downloadAndRun`. `curl … | sh` exits 0 when the download fails.
 - Never read or write `process.env` inside a step; use `ctx.env`.
 - Guard entry points with `if (import.meta.main)` and use `runStandalone`, so every step also
   runs on its own with the same flags.

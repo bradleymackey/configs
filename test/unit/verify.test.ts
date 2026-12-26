@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { join } from "path";
 import { safeSymlink } from "../../install/lib/fs-ops.ts";
 import { getSymlinks } from "../../install/symlinks.ts";
@@ -125,6 +125,20 @@ describe("runVerify", () => {
     expect(ctx.logger.text()).toContain("Could not determine git remote URL");
     expect(ctx.logger.text()).not.toContain("fzf shell completions");
     expect(ctx.logger.text()).toContain("3 issues");
+  });
+
+  test("warns when a file that may hold secrets is open to other users", async () => {
+    const { ctx, install } = setup();
+    install();
+    const path = join(ctx.home, ".bash_secrets");
+    writeFileSync(path, "");
+    chmodSync(path, 0o644);
+    await runVerify(ctx);
+    expect(ctx.logger.text()).toContain("run: chmod 600 ~/.bash_secrets");
+
+    chmodSync(path, 0o600);
+    await runVerify(ctx);
+    expect(ctx.logger.text()).toContain("OK: ~/.bash_secrets is private");
   });
 
   test("fails when a submodule is not checked out", async () => {

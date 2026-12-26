@@ -18,6 +18,8 @@ const READ_ONLY = [
   /^pnpm list -g --depth 0 --json$/,
   /^npm view \S+ deprecated --json$/,
   /^rustup component list --installed$/,
+  /^rustup toolchain list$/,
+  /^rustup run stable rustc --version$/,
   /^cargo install --list$/,
   /^defaults read \S+ \S+$/,
   /^dscl \. -read \S+ UserShell$/,
@@ -38,6 +40,7 @@ case "$(basename "$0") $1 $2" in
   "pnpm list "*) echo '[{"dependencies":{"npm":{}}}]' ;;
   "rustup component "*) printf 'rust-src\\nrls-aarch64-apple-darwin\\n' ;;
   "defaults read "*) echo "bottom" ;;
+  "rustup toolchain list") echo "stable-aarch64-apple-darwin (default)" ;;
   "dscl . -read") echo "UserShell: /bin/zsh" ;;
 esac
 exit 0
@@ -92,11 +95,11 @@ function expectOnlyReadOnly() {
 }
 
 describe("full --dry-run (no --skip-packages)", () => {
-  test("executes only read-only probes and changes nothing on disk", async () => {
+  test.each([[["--dry-run"]], [["--dry-run", "--upgrade"]]])("%j executes only read-only probes and changes nothing on disk", async (args) => {
     const homeBefore = snapshotTree(home);
     const rootBefore = snapshotTree(root);
 
-    const result = await run("install.ts", ["--dry-run"]);
+    const result = await run("install.ts", args);
 
     expect(result.exitCode).toBe(0);
     expectOnlyReadOnly();
@@ -105,7 +108,7 @@ describe("full --dry-run (no --skip-packages)", () => {
   });
 
   test("reports what every step would do", async () => {
-    const { output } = await run("install.ts", ["--dry-run"]);
+    const { output } = await run("install.ts", ["--dry-run", "--upgrade"]);
 
     expect(output).toContain(`Would run: git -C ${root} submodule update --init --recursive`);
     expect(output).toContain(`Would run: git -C ${root} config --local core.hooksPath .githooks`);
@@ -118,7 +121,7 @@ describe("full --dry-run (no --skip-packages)", () => {
       expect(output).toContain("Would run: defaults write com.apple.dock orientation -string left");
       expect(output).toContain("Would run: chsh -s /bin/bash");
       expect(output).toContain("Would run: brew bundle --file");
-      expect(output).toContain("would install: jq");
+      expect(output).toContain("would install or upgrade: jq");
       expect(output).toContain("--no-zsh --no-fish");
     }
     expect(output).toContain("Would change");
@@ -133,8 +136,8 @@ describe("full --dry-run (no --skip-packages)", () => {
     const output = await new Response(proc.stdout).text();
 
     expect(await proc.exited).toBe(0);
-    if (process.platform === "darwin") expect(output).toContain("Would run: /bin/bash -c");
-    expect(output).toContain("Would run: /bin/sh -c \"curl --proto");
+    if (process.platform === "darwin") expect(output).toContain("https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh");
+    expect(output).toContain("https://sh.rustup.rs");
     expect(snapshotTree(home)).toEqual([]);
   });
 });

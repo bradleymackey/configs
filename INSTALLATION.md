@@ -27,8 +27,10 @@ install/
   lib/context.ts    Context passed to every step (dry-run flag, HOME, runner, log, summary)
   lib/runner.ts     Command runner; the dry-run runner never executes mutating commands
   lib/fs-ops.ts     Symlink/directory operations (lstat + symlinkSync, backups)
+  lib/installer-script.ts  Download an installer script, then run it only if that worked
   lib/step.ts       Runs a step and folds its result into the summary
   lib/summary.ts    End-of-run summary table
+  lib/versions.ts   Before/after version reporting for upgrades
   lib/standalone.ts Lets each step run on its own with the same flags
 ```
 
@@ -40,6 +42,18 @@ wrapped by `createDryRunRunner`: commands with `mutates: false` (e.g. `brew bund
 commands with `mutates: true` are only printed as `Would run: …`. Filesystem changes in
 `lib/fs-ops.ts` check `ctx.dryRun` the same way. The summary marks previewed changes as
 **Would change**.
+
+### Setup and upgrade
+
+`setup` only adds what is missing. `upgrade` (`ctx.upgrade`) also updates Homebrew packages, pnpm
+globals, Rust and cargo tools, and removes deprecated ones. Homebrew may still upgrade a dependency
+when a newly installed package needs it. Both ask first, unless `--yes` is passed.
+
+A run is not atomic: a failed step is reported, the rest still run, and the exit code is 1. Fix the
+cause and run it again; finished steps are left alone. Within that:
+
+- If a link can't be created, the file it was replacing is put back
+- Installer scripts run only after a complete download (`lib/installer-script.ts`)
 
 ## New Mac
 
@@ -58,7 +72,8 @@ clone, setup); the manual follow-ups are listed there too. Things setup handles 
 ```bash
 bun run verify          # Check status (recommended first step)
 bun run dry-run         # Preview every change
-bun run setup           # Install everything
+bun run setup           # Install what is missing (asks first)
+bun run upgrade         # Same, and update what is installed (asks first)
 bun run setup:dotfiles  # Install only dotfiles (skip packages)
 bun run setup:verbose   # Verbose output
 bun run usage           # Show detailed help
@@ -96,7 +111,7 @@ Output shows:
 - ✗ **Commit guard off** (red): The hooks in `.githooks/` are not enabled for this clone
 
 It also checks the environment (tmux, bash as login shell, SSH git remote, required tools,
-fzf bindings). Environment issues are reported but don't fail verification.
+fzf bindings, permissions of `~/.bash_secrets` and `~/.profile`). Environment issues are reported but don't fail verification.
 
 Exit codes:
 - `0`: Symlinks, submodules and the commit guard are all fine

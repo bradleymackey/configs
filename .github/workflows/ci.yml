@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to commits, because tags can be moved
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the secret scan covers every commit
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0" # same as bootstrap.sh
+      # Without gitleaks the secret tests are skipped
+      - run: brew install gitleaks
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+      - run: bun run scan:history
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test

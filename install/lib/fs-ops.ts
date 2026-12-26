@@ -141,7 +141,19 @@ export function safeSymlink(ctx: Context, spec: SymlinkSpec): ItemStatus {
     record(ctx, { category: "Symlink", name, status: "failed", detail: `backup failed: ${errorMessage(error)}` });
     return "failed";
   }
-  return createLink(ctx, spec, name, "replaced", `backup: ${spec.backupDir ? displayPath(ctx, backup) : basename(backup)}`);
+  const status = createLink(ctx, spec, name, "replaced", `backup: ${spec.backupDir ? displayPath(ctx, backup) : basename(backup)}`);
+  if (status === "failed") restoreBackup(ctx, backup, target);
+  return status;
+}
+
+/** Undo the backup when its replacement link failed, so ~/.bashrc and friends never go missing */
+function restoreBackup(ctx: Context, backup: string, target: string): void {
+  try {
+    fsImpl.renameSync(backup, target);
+    ctx.log.warn(`Restored the original: ${target}`);
+  } catch (error) {
+    ctx.log.error(`Could not restore ${target}; the original is at ${backup} (${errorMessage(error)})`);
+  }
 }
 
 export function verifySymlink({ source, target }: SymlinkSpec): { status: VerifyStatus; message: string } {

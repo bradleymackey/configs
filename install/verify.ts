@@ -2,7 +2,7 @@
  * Verification mode: report symlink + environment status without changing anything.
  */
 
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { colors, type Context } from "./lib/context.ts";
 import { lexists, readLink, verifySymlink, type VerifyStatus } from "./lib/fs-ops.ts";
@@ -38,6 +38,9 @@ export const REQUIRED_TOOLS: Record<string, string> = {
   cargo: "rust.ts",
   rustc: "rust.ts",
 };
+
+/** Untracked files that may hold secrets, relative to HOME */
+export const PRIVATE_FILES = [".bash_secrets", ".profile"];
 
 export type StaleLink = { path: string; linkTarget: string; reason: "dangling" | "not managed by configs" };
 
@@ -151,6 +154,13 @@ export async function runVerify(ctx: Context): Promise<number> {
 
   for (const tool of Object.keys(REQUIRED_TOOLS)) {
     check(ctx.runner.which(tool) !== null, `${tool} is installed`, `${tool} is not installed`);
+  }
+
+  for (const name of PRIVATE_FILES) {
+    const path = join(ctx.home, name);
+    if (!existsSync(path)) continue;
+    const isPrivate = (statSync(path).mode & 0o077) === 0;
+    check(isPrivate, `~/${name} is private`, `~/${name} is open to other users (run: chmod 600 ~/${name})`);
   }
 
   if (ctx.runner.which("brew")) {

@@ -32,6 +32,8 @@ OPTIONS:
     -d, --dry-run       Show what would be done without making changes
     -s, --skip-packages Skip package installation (only create symlinks)
     -v, --verbose       Show detailed output
+    --upgrade           Also update packages that are already installed
+    -y, --yes           Don't ask before installing (needed without a terminal)
     --verify            Check status of symlinks without making changes
     -h, --help          Show this help message
 
@@ -45,9 +47,17 @@ EXAMPLES:
     # Install only dotfile symlinks (skip brew, rust, etc.)
     bun run setup:dotfiles
 
-    # Install everything
+    # Install everything that is missing (asks first)
     bun run setup
+
+    # Install what is missing and update the rest (asks first)
+    bun run upgrade
 `;
+
+/** null means there is no terminal to ask on */
+export type Ask = (question: string) => boolean | null;
+
+export const askInTerminal: Ask = (question) => (process.stdin.isTTY ? confirm(question) : null);
 
 /** Returns the process exit code: 1 if anything failed (or would fail), else 0. */
 export async function runInstall(ctx: Context, skipPackages: boolean): Promise<number> {
@@ -97,7 +107,7 @@ export async function runInstall(ctx: Context, skipPackages: boolean): Promise<n
   return hasFailures(ctx.summary) ? 1 : 0;
 }
 
-export async function main(argv: string[], env: Env): Promise<number> {
+export async function main(argv: string[], env: Env, ask: Ask = askInTerminal): Promise<number> {
   let options;
   try {
     options = parseCliArgs(argv);
@@ -112,7 +122,20 @@ export async function main(argv: string[], env: Env): Promise<number> {
   }
 
   const ctx = createContext(options, env);
-  return options.verify ? runVerify(ctx) : runInstall(ctx, options.skipPackages);
+  if (options.verify) return runVerify(ctx);
+
+  if (!options.dryRun && !options.skipPackages && !options.yes) {
+    const action = options.upgrade ? "install missing packages, update existing ones" : "install missing packages";
+    ctx.log.info(`This will link dotfiles, ${action} and change macOS settings.`);
+    ctx.log.info(`Preview it first with: bun run ${options.upgrade ? "upgrade --dry-run" : "dry-run"}`);
+    const answer = ask("Continue?");
+    if (!answer) {
+      if (answer === null) ctx.log.error("No terminal to ask on. Pass --yes to install without asking.");
+      else ctx.log.info("Stopped. Nothing was changed.");
+      return 1;
+    }
+  }
+  return runInstall(ctx, options.skipPackages);
 }
 
 if (import.meta.main) {
