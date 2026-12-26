@@ -92,6 +92,7 @@ are in the "New Mac" section of `README.md`. Keep them in sync with the installe
 ## Shell and configs
 
 - Bash only: no zsh configuration. `grep` is aliased to `rg`; prefer `rg` in scripts and docs.
+- Settings for one machine go in `~/.bashrc.local` or `~/.gitconfig.local` (untracked), not in `home/`.
 - Secrets never go in the repo. `.bashrc` sources `~/.bash_secrets` if present (gitignored);
   `~/.profile` is untracked. Both are copied to a new machine by hand.
 - The commit guard in `.githooks/` blocks secrets and private files. Never bypass it with

@@ -27,6 +27,7 @@ install/
   node.ts           Global pnpm packages (+ deprecation audit)
   rust.ts           rustup, components, cargo tools
   macos/macos.ts    macOS `defaults` settings, login shell (`chsh` to /bin/bash)
+  macos/touch-id.ts Touch ID for `sudo` (installs macos/sudo_local as /etc/pam.d/sudo_local)
   macos/brew.ts     Homebrew, Brewfile bundle, fzf bindings, Brewfile audit
   lib/context.ts    Context passed to every step (dry-run flag, HOME, runner, log, summary)
   lib/runner.ts     Command runner; the dry-run runner never executes mutating commands
@@ -115,7 +116,8 @@ Output shows:
 - ✗ **Commit guard off** (red): The hooks in `.githooks/` are not enabled for this clone
 
 It also checks the environment (tmux, bash as login shell, SSH git remote, required tools,
-fzf bindings, permissions of `~/.bash_secrets` and `~/.profile`). Environment issues are reported but don't fail verification.
+fzf bindings, permissions of `~/.bash_secrets` and `~/.profile`, FileVault, firewall, Touch ID for `sudo`,
+uncommitted changes in `home/`). Environment issues are reported but don't fail verification.
 
 Exit codes:
 - `0`: Symlinks, submodules and the commit guard are all fine

@@ -23,6 +23,7 @@ const READ_ONLY = [
   /^rustup run stable rustc --version$/,
   /^cargo install --list$/,
   /^defaults read \S+ \S+$/,
+  /^cat \/etc\/pam\.d\/sudo_local$/,
   /^dscl \. -read \S+ UserShell$/,
   /^git -C \S+ config --get core\.hooksPath$/,
   /^git -C \S+ submodule status --recursive$/,
@@ -61,7 +62,7 @@ beforeEach(() => {
   stubs = tempDir("configs-stubs-");
   log = join(stubs, "calls.log");
   writeFileSync(log, "");
-  for (const bin of ["brew", "pnpm", "npm", "rustup", "cargo", "defaults", "dscl", "chsh", "curl", "git"]) {
+  for (const bin of ["brew", "pnpm", "npm", "rustup", "cargo", "defaults", "dscl", "chsh", "curl", "git", "sudo", "cat"]) {
     writeFileSync(join(stubs, bin), STUB);
     chmodSync(join(stubs, bin), 0o755);
   }
@@ -123,6 +124,7 @@ describe("full --dry-run (no --skip-packages)", () => {
     if (process.platform === "darwin") {
       expect(output).toContain("Would run: defaults write com.apple.dock orientation -string left");
       expect(output).toContain("Would run: chsh -s /bin/bash");
+      expect(output).toContain("Would run: sudo install -o root -g wheel -m 444");
       expect(output).toContain("Would run: brew bundle --file");
       expect(output).toContain("would install or upgrade: jq");
       expect(output).toContain("--no-zsh --no-fish");

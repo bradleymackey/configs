@@ -30,9 +30,14 @@ describe("runVerify with custom checks", () => {
 describe("runVerify", () => {
   const ALL_TOOLS = new Set([...Object.keys(REQUIRED_TOOLS)]);
 
-  function setup(options: { tools?: Set<string>; env?: Record<string, string>; remote?: object; fzf?: boolean } = {}) {
+  function setup(options: { tools?: Set<string>; env?: Record<string, string>; remote?: object; fzf?: boolean; secure?: boolean; edited?: string } = {}) {
     const root = makeFixtureRoot();
-    const fake = new FakeRunner(options.tools ?? ALL_TOOLS).on("git -C", options.remote ?? { stdout: "git@github.com:me/configs.git\n" });
+    const fake = new FakeRunner(options.tools ?? ALL_TOOLS)
+      .on("fdesetup", { stdout: options.secure === false ? "FileVault is Off.\n" : "FileVault is On.\n" })
+      .on("/usr/libexec/ApplicationFirewall", { stdout: `Firewall (State = ${options.secure === false ? 0 : 1})\n` })
+      .on("cat /etc/pam.d/sudo_local", { stdout: options.secure === false ? "" : "auth sufficient pam_tid.so\n" })
+      .on(`git -C ${root} status`, { stdout: options.edited ?? "" })
+      .on("git -C", options.remote ?? { stdout: "git@github.com:me/configs.git\n" });
     const ctx = makeCtx({ configsRoot: root, fake, env: { TMUX: "1", SHELL: "/bin/bash", ...options.env } });
     if (options.fzf ?? true) writeFileSync(join(ctx.home, ".fzf.bash"), "");
     const install = () => {
@@ -77,6 +82,21 @@ describe("runVerify", () => {
     expect(ctx.logger.text()).toContain("Could not determine git remote URL");
     expect(ctx.logger.text()).not.toContain("fzf shell completions");
     expect(ctx.logger.text()).toContain("3 issues");
+  });
+
+  test("reports missing macOS protections, and changes none of them", async () => {
+    const { ctx, fake, install } = setup({ secure: false });
+    install();
+    expect(await runVerify(ctx)).toBe(0);
+    for (const line of ["FileVault is off", "Firewall is off", "Touch ID for sudo is off", "3 issues"]) expect(ctx.logger.text()).toContain(line);
+    expect(fake.mutatingCommands()).toEqual([]);
+  });
+
+  test("warns when an installer edited a tracked dotfile", async () => {
+    const { ctx, install } = setup({ edited: " M home/.bashrc\n" });
+    install();
+    expect(await runVerify(ctx)).toBe(0);
+    expect(ctx.logger.text()).toContain("Uncommitted change: home/.bashrc");
   });
 
   test("warns when a file that may hold secrets is open to other users", async () => {

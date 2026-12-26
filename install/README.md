@@ -53,6 +53,7 @@ console.log(renderSummary(ctx.summary));
 | `rust.ts` | `installRust(ctx)` | rustup, components, deprecated component removal, `cargo-edit` |
 | `macos/brew.ts` | `installBrew(ctx)`, `auditBrewfile(ctx)` | also `parseBrewfile`, `parseBundleCheck` |
 | `macos/macos.ts` | `configureMacOS(ctx)` | `setupMacOS` (reads each `defaults` value first; only writes differences) then `setupLoginShell` (`chsh -s /bin/bash` if needed) |
+| `macos/touch-id.ts` | `enableTouchIdForSudo(ctx)` | never replaces an existing `sudo_local` that has other rules |
 | `submodules.ts` | `updateSubmodules(ctx)` | only runs git's update if a submodule is missing or outdated |
 | `steps.ts` | `STEPS` | every step setup runs, in order |
 | `skills.ts` | `getSkillLinks(root, home)` | finds skills by looking in `skills/`; `AGENT_SKILL_DIRS` lists where they go |

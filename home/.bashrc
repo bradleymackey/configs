@@ -80,8 +80,6 @@ eval "$(pyenv init -)"
 PATH=$(pyenv root)/shims:$PATH
 # helps with build failures for some modules that occur on Apple Silicon (scipy, statsmodels)
 export OPENBLAS="$(brew --prefix openblas 2>/dev/null || true)"
-## Poetry
-PATH="$HOME/.local/bin:$PATH"
 
 # CARGO (Rust)
 PATH="$HOME/.cargo/bin:$PATH"
@@ -117,5 +115,18 @@ PATH="$PATH:$HOME/.modular/pkg/packages.modular.com_mojo/bin"
 # OrbStack
 source ~/.orbstack/shell/init.bash 2>/dev/null || :
 
+# LM Studio
+PATH="$PATH:$HOME/.lmstudio/bin"
+
+# Postgres client tools (Homebrew does not link libpq)
+PATH="/opt/homebrew/opt/libpq/bin:$PATH"
+
+# Tools that install themselves here (Claude Code, Poetry, uv tools)
+PATH="$HOME/.local/bin:$PATH"
+
 eval "$(starship init bash)"
 export PATH
+
+# Settings for this machine only (not in the repo)
+[ -f ~/.bashrc.local ] && source ~/.bashrc.local
+true # so a missing file does not leave a failed status in the first prompt

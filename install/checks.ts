@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "path";
 import type { Context } from "./lib/context.ts";
 import { lexists, readLink, verifySymlink, type VerifyStatus } from "./lib/fs-ops.ts";
 import { currentHooksPath, HOOKS_PATH } from "./git-hooks.ts";
+import { touchIdState } from "./macos/touch-id.ts";
 import { AGENT_SKILL_DIRS } from "./skills.ts";
 import { findEmptySubmodules } from "./submodules.ts";
 import { getSymlinks } from "./symlinks.ts";
@@ -146,6 +147,31 @@ const checkPrivateFiles: Check = (ctx) =>
     return env(isPrivate, `~/${name} is private`, `~/${name} is open to other users (run: chmod 600 ~/${name})`);
   });
 
+const FIREWALL = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+
+/**
+ * Setup leaves FileVault and the firewall to you: FileVault shows a recovery key
+ * to save, and the firewall could cut off a Mac you only reach remotely.
+ */
+const checkMacSecurity: Check = async (ctx) => {
+  if (ctx.platform !== "darwin") return [];
+  const read = async (cmd: string[]) => (await ctx.runner.run(cmd, { mutates: false })).stdout;
+  return [
+    env((await read(["fdesetup", "status"])).includes("FileVault is On"), "FileVault is on", "FileVault is off: the disk is not encrypted (System Settings → Privacy & Security)"),
+    env(/State = [12]/.test(await read([FIREWALL, "--getglobalstate"])), "firewall is on", `Firewall is off (run: sudo ${FIREWALL} --setglobalstate on)`),
+    env((await touchIdState(ctx)) === "on", "Touch ID works for sudo", "Touch ID for sudo is off (run: bun install/macos/touch-id.ts)"),
+  ];
+};
+
+// Installers append to ~/.bashrc and friends, which are links into this public repo
+const checkEditedDotfiles: Check = async (ctx) => {
+  const status = await ctx.runner.run(["git", "-C", ctx.configsRoot, "status", "--porcelain", "--", "home"], { mutates: false });
+  const edited = [...status.stdout.matchAll(/^.{2} (home\/.+)$/gm)].map((m) => m[1]);
+  return edited.map((path) =>
+    fail("issue", `Uncommitted change: ${path} (if an installer did this, move it to ~/.bashrc.local or ~/.gitconfig.local)`),
+  );
+};
+
 const checkFzf: Check = (ctx) => {
   if (!ctx.runner.which("brew")) return [];
   const fix = "$(brew --prefix)/opt/fzf/install --key-bindings --completion --no-update-rc";
@@ -153,4 +179,4 @@ const checkFzf: Check = (ctx) => {
 };
 
 /** Problems here are reported but don't make `verify` fail */
-export const ENVIRONMENT_CHECKS: Check[] = [checkShell, checkGitRemote, checkTools, checkPrivateFiles, checkFzf];
+export const ENVIRONMENT_CHECKS: Check[] = [checkShell, checkGitRemote, checkTools, checkPrivateFiles, checkMacSecurity, checkEditedDotfiles, checkFzf];

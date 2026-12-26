@@ -5,6 +5,7 @@
 \.(shada|sw[op]|un~|sqlite3?|db|log|jsonl)$
 \.backup\.[^/]*$
 (^|/)\.(bash_secrets|profile|netrc|npmrc|pypirc|git-credentials|pgpass)$
+(^|/)\.(bashrc|gitconfig)\.local$
 (^|/)\.env(\.[^/]*)?$
 (^|/)\.(ssh|aws|gnupg|kube|docker|claude|codex)/
 (^|/)(id_(rsa|dsa|ecdsa|ed25519)[^/]*|known_hosts|authorized_keys)$

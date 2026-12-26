@@ -51,14 +51,26 @@ bun run setup
 Then:
 
 - Log out and back in: key repeat, Dock position and the login shell apply on the next login
+- Run `gh auth login`: `.gitconfig` uses it for GitHub over HTTPS, so private repos fail until then
 - Create an SSH key, add it to GitHub, then
   `git -C ~/configs remote set-url origin git@github.com:bradleymackey/configs.git`
 - Copy untracked secrets across by hand: `~/.bash_secrets` (sourced by `.bashrc`) and `~/.profile`,
   then `chmod 600 ~/.bash_secrets ~/.profile`
+- Put settings for this machine only in `~/.bashrc.local` and `~/.gitconfig.local` (both optional).
+  Installers often append to `~/.bashrc`, which is a link into this repo: `bun run verify` warns about it
+- For iOS and macOS development, install Xcode from the App Store, then
+  `sudo xcode-select -s /Applications/Xcode.app`. Setup only installs the Command Line Tools
+- Install [Claude Code](https://claude.com/claude-code). Setup links its skills but not the app
+- Turn on FileVault and the firewall if `bun run verify` says they are off. Setup leaves both to you,
+  because a firewall can block servers on a Mac you only reach remotely
 - If macFUSE asks on first use, allow it in System Settings → Privacy & Security
 - Optional: `rm -rf ~/.bun` (Homebrew's `bun` replaces the bootstrap copy) and `fnm install --lts`
   (until then, Homebrew's `node` is used)
 - `bun run verify`
+
+Good to know: it needs Apple Silicon and an admin account. The first run is slow (`mactex-no-gui` is
+several GB, and `luajit` builds from source). It also starts PostgreSQL at login. Touch ID approves
+`sudo` afterwards, but not inside tmux, where it asks for the password.
 
 ### Commit Guard
 

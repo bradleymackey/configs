@@ -106,3 +106,7 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
+
+# Settings for this machine only (not in the repo). Last, so they win.
+[include]
+	path = ~/.gitconfig.local

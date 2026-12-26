@@ -1,0 +1,3 @@
+# Installed by ~/configs (install/macos/touch-id.ts). Survives macOS updates.
+# Lets Touch ID approve sudo. Without a sensor, sudo asks for the password as usual.
+auth       sufficient     pam_tid.so
