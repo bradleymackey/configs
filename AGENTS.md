@@ -60,6 +60,8 @@ are in the "New Mac" section of `README.md`. Keep them in sync with the installe
   runs on its own with the same flags.
 - The symlink manifest is `install/symlinks.ts`. Every tracked entry in `home/` must be linked
   there or listed in `UNLINKED_ENTRIES`.
+- Global agent skills live in `skills/`, one folder each, listed in `GLOBAL_SKILLS` in the same file.
+  Sources and update steps: `skills/README.md`. The repo is public, so no private skills.
 - Tools that `verify` requires (`REQUIRED_TOOLS`) must have their `brew:` provider in
   `home/Brewfile`, and every third-party formula must be tapped (hygiene tests enforce both).
 - Never name a `package.json` script `install` or another lifecycle name: `bun install` would

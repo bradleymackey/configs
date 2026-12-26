@@ -179,6 +179,8 @@ There may be better alternatives to some of these tools below, but they work wel
   - Python Versioner: [`pyenv`](https://github.com/pyenv/pyenv)
   - Rust Versioner: [`rustup`](https://rustup.rs)
 
+- Agent Skills: global skills for coding agents in [`skills/`](skills/README.md)
+
 ## Notes
 
 - MacOS + tmux was slow on Intel but is fast on Apple Silicon. No clue why.

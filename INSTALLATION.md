@@ -125,6 +125,10 @@ The manifest lives in `install/symlinks.ts`.
 - `starship.toml` → Starship prompt
 - `stylua.toml` → StyLua (Lua formatter used by Neovim) global config
 
+### Agent Skills
+- Each folder in `skills/` → `~/.claude/skills/<name>` and `~/.agents/skills/<name>`
+  (listed in `GLOBAL_SKILLS`; see `skills/README.md`)
+
 ### macOS Specific
 - `~/Library/Application Support/nushell/config.nu` and `env.nu`
 - `~/Library/Application Support/com.mitchellh.ghostty/config` → Ghostty terminal

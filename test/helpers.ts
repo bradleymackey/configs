@@ -8,7 +8,7 @@ import { dirname, join } from "path";
 import { tmpdir } from "os";
 import { createContext, type Context, type Logger } from "../install/lib/context.ts";
 import type { Env, RunOptions, RunResult, Runner } from "../install/lib/runner.ts";
-import { getSymlinks } from "../install/symlinks.ts";
+import { getSymlinks, GLOBAL_SKILLS } from "../install/symlinks.ts";
 
 export const REPO_ROOT = join(import.meta.dir, "..");
 export const INSTALL_SCRIPT = join(REPO_ROOT, "install", "install.ts");
@@ -112,7 +112,7 @@ export function makeCtx(
 // --- fixture configs root -----------------------------------------------------
 
 // Manifest sources that are directories in the real repo
-const DIRECTORY_SOURCES = [".my_scripts", "nvim", "vimdid", "base16-shell", "helix", "swift_po"];
+const DIRECTORY_SOURCES = [".my_scripts", "nvim", "vimdid", "base16-shell", "helix", "swift_po", ...GLOBAL_SKILLS];
 
 /**
  * Builds a minimal configs root containing every manifest source (plus a

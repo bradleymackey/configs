@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readlinkSync } from "fs";
 import { dirname, join, relative, resolve } from "path";
 import { parseBrewfile } from "../../install/macos/brew.ts";
-import { getSymlinks, UNLINKED_ENTRIES } from "../../install/symlinks.ts";
+import { getSymlinks, GLOBAL_SKILLS, UNLINKED_ENTRIES } from "../../install/symlinks.ts";
 import { REQUIRED_TOOLS } from "../../install/verify.ts";
 import { REPO_ROOT } from "../helpers.ts";
 
@@ -58,6 +58,13 @@ describe("repo hygiene", () => {
   test("every manifest source and excluded entry exists in the repo", () => {
     for (const { source } of getSymlinks(REPO_ROOT, "/home", "darwin")) expect(existsSync(source)).toBe(true);
     for (const entry of Object.keys(UNLINKED_ENTRIES)) expect(existsSync(join(REPO_ROOT, entry))).toBe(true);
+  });
+
+  test("every folder in skills/ is a listed global skill with a SKILL.md", () => {
+    const skillsDir = join(REPO_ROOT, "skills");
+    const folders = readdirSync(skillsDir).filter((entry) => lstatSync(join(skillsDir, entry)).isDirectory());
+    expect(folders.sort()).toEqual([...GLOBAL_SKILLS].sort());
+    for (const name of GLOBAL_SKILLS) expect(existsSync(join(skillsDir, name, "SKILL.md"))).toBe(true);
   });
 
   test("nvim undo history (vimdid) stays out of git", () => {
