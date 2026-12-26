@@ -191,24 +191,25 @@ describe("installNodePackages", () => {
 });
 
 describe("ensurePnpmHome", () => {
-  test("sets PNPM_HOME like .bashrc does and puts it on PATH", () => {
+  test("sets PNPM_HOME like .bashrc does and puts its bin/ on PATH", () => {
     const ctx = makeCtx({ env: { PATH: "/usr/bin" } });
     ensurePnpmHome(ctx);
     expect(ctx.env.PNPM_HOME).toBe(`${ctx.home}/Library/pnpm`);
-    expect(ctx.env.PATH).toBe(`${ctx.home}/Library/pnpm:/usr/bin`);
+    expect(ctx.env.PATH).toBe(`${ctx.home}/Library/pnpm/bin:/usr/bin`);
   });
 
   test("handles an unset PATH", () => {
     const ctx = makeCtx({ env: { PATH: undefined } });
     ensurePnpmHome(ctx);
-    expect(ctx.env.PATH).toBe(`${ctx.home}/Library/pnpm:`);
+    expect(ctx.env.PATH).toBe(`${ctx.home}/Library/pnpm/bin:`);
   });
 
-  test("leaves an existing PNPM_HOME alone", () => {
+  test("keeps an existing PNPM_HOME, adding its bin/ to PATH only if missing", () => {
     const ctx = makeCtx({ env: { PNPM_HOME: "/custom/pnpm", PATH: "/usr/bin" } });
     ensurePnpmHome(ctx);
+    ensurePnpmHome(ctx);
     expect(ctx.env.PNPM_HOME).toBe("/custom/pnpm");
-    expect(ctx.env.PATH).toBe("/usr/bin");
+    expect(ctx.env.PATH).toBe("/custom/pnpm/bin:/usr/bin");
   });
 });
 

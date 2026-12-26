@@ -88,7 +88,7 @@ PATH="$HOME/.cargo/bin:$PATH"
 
 # PNPM (JS)
 export PNPM_HOME="$HOME/Library/pnpm"
-PATH="$PNPM_HOME:$PATH"
+PATH="$PNPM_HOME/bin:$PATH" # global commands live in bin/
 
 # AUTOJUMP
 [[ -s $(brew --prefix)/etc/profile.d/autojump.sh ]] && . $(brew --prefix)/etc/profile.d/autojump.sh

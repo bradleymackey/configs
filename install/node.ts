@@ -152,13 +152,15 @@ export async function installNodePackages(ctx: Context, packages: string[] = NOD
 }
 
 /**
- * pnpm -g needs PNPM_HOME set and on PATH. .bashrc does that, but setup may be
- * launched from another shell (zsh on a fresh Mac), so mirror it for this run.
+ * pnpm -g needs PNPM_HOME set, and refuses to run unless PNPM_HOME/bin is on
+ * PATH. .bashrc does both, but setup may be launched from another shell (zsh on
+ * a fresh Mac) or one opened before .bashrc changed, so mirror it for this run.
  */
 export function ensurePnpmHome(ctx: Context): void {
-  if (ctx.env.PNPM_HOME) return;
-  ctx.env.PNPM_HOME = join(ctx.home, "Library", "pnpm");
-  ctx.env.PATH = `${ctx.env.PNPM_HOME}:${ctx.env.PATH ?? ""}`;
+  ctx.env.PNPM_HOME ||= join(ctx.home, "Library", "pnpm");
+  const bin = join(ctx.env.PNPM_HOME, "bin");
+  const path = ctx.env.PATH ?? "";
+  if (!path.split(":").includes(bin)) ctx.env.PATH = `${bin}:${path}`;
 }
 
 /** Audit then install, as one step (the install list depends on the audit). */

@@ -68,7 +68,7 @@ clone, setup); the manual follow-ups are listed there too. Things setup handles 
   can prompt for a password; without a TTY the Homebrew installer aborts on `sudo`
 - rustup is installed with `--no-modify-path`, so it never appends to `~/.bashrc` /
   `~/.bash_profile` (symlinks into this repo)
-- `PNPM_HOME` is set for the run if missing (setup is usually launched from zsh on a new Mac)
+- `PNPM_HOME` is set, and its `bin/` put on `PATH`, for the run if missing (setup is usually launched from zsh on a new Mac)
 - fzf's install script runs when `~/.fzf.bash` (what `.bashrc` sources) is missing
 
 ## Usage
