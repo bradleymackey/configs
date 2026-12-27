@@ -1,0 +1,80 @@
+#!/bin/bash
+#
+# Starts and stops the Tart VM that Mac screenshots are taken in, and copies apps into it.
+#
+#   mac-vm up            start it, wait for its desktop, give it a Retina display
+#   mac-vm push <path>   copy an app or folder into /tmp/mac-vm in the VM
+#   mac-vm down          stop it
+#
+# Exit codes: 0 fine, 1 failed, 2 wrong usage, 3 no Tart or no such VM (use the host instead).
+# MAC_VM is the VM's name, "screenshots" unless set.
+
+set -euo pipefail
+
+VM="${MAC_VM:-screenshots}"
+CONFIG="${TART_HOME:-$HOME/.tart}/vms/$VM/config.json"
+FOLDER=/tmp/mac-vm
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+
+fail() { echo "mac-vm: $1" >&2; exit "${2:-1}"; }
+
+in_vm() { tart exec "$VM" "$@"; }
+
+# `tart list` and `tart get` fail while a VM is running (seen in 2.38), so this looks at the VM's own files. A running
+# VM, one still starting included, holds its config open.
+is_running() { [ -n "$(lsof -t "$CONFIG" 2>/dev/null)" ]; }
+
+# Tries a command in the VM once a second, for up to $1 seconds.
+wait_for() {
+    local left="$1"
+    shift
+    until in_vm "$@" >/dev/null 2>&1; do
+        left=$((left - 1))
+        [ "$left" -gt 0 ] || return 1
+        sleep 1
+    done
+}
+
+add_display() {
+    local tmp
+    in_vm mkdir -p "$FOLDER"
+    if in_vm pgrep -x retina-display >/dev/null 2>&1; then return; fi
+    tmp="$(mktemp -d)"
+    clang -fobjc-arc -framework Foundation -framework CoreGraphics -undefined dynamic_lookup \
+        "$HERE/retina-display.m" -o "$tmp/retina-display"
+    tart exec -i "$VM" sh -c "cat >$FOLDER/retina-display && chmod +x $FOLDER/retina-display" <"$tmp/retina-display"
+    rm -r "$tmp"
+    in_vm sh -c "nohup $FOLDER/retina-display >$FOLDER/retina-display.out 2>&1 &"
+    wait_for 15 grep -q ready "$FOLDER/retina-display.out" || fail "the VM got no Retina display"
+}
+
+command -v tart >/dev/null || fail "Tart isn't installed" 3
+[ -f "$CONFIG" ] || fail "there is no VM called '$VM'" 3
+
+case "${1:-}" in
+    up)
+        state="already running"
+        if ! is_running; then
+            state=started
+            nohup tart run "$VM" --no-graphics >/dev/null 2>&1 &
+        fi
+        wait_for 120 pgrep -x Dock || fail "'$VM' has no desktop after two minutes"
+        add_display
+        echo "$state"
+        ;;
+    push)
+        [ -e "${2:-}" ] || fail "push needs a file or folder that exists" 2
+        in_vm mkdir -p "$FOLDER"
+        name="$(basename "$2")"
+        # Without the old copy first, files a new build no longer has would stay.
+        in_vm rm -rf "$FOLDER/$name"
+        tar -C "$(dirname "$2")" -cf - "$name" | tart exec -i "$VM" tar -C "$FOLDER" -xf -
+        echo "$FOLDER/$name"
+        ;;
+    down)
+        if is_running; then tart stop "$VM"; fi
+        ;;
+    *)
+        fail "usage: mac-vm up | push <path> | down" 2
+        ;;
+esac

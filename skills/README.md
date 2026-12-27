@@ -11,8 +11,9 @@ This repo is public: keep private or machine-specific skills out of it.
 |---|---|---|---|
 | `babysit-pr`, `catch-up`, `council`, `file-pr`, `full-send`, `full-stop`, `leaving-pr-comments`, `modernize`, `sol-loop`, `takeover` | [t3dotgg/tstack](https://github.com/t3dotgg/tstack/tree/main/skills) | `b4260d8` | [MIT](LICENSE-tstack) |
 | `improve-codebase-architecture`, `implement-spec`, and the skills they need: `codebase-design`, `domain-modeling`, `grilling`, `setup-matt-pocock-skills`, `tdd`, `to-spec`, `to-tickets` | [mattpocock/skills](https://github.com/mattpocock/skills/tree/main/skills) | `688f28b` | [MIT](LICENSE-mattpocock) |
+| `mac-screenshots` | Written here | | [MIT](../LICENSE) |
 
-These are unmodified copies. To update them, copy the new version over the folder, read the diff,
+The copied ones are unmodified. To update them, copy the new version over the folder, read the diff,
 and change the commit above. Check whether the new version calls other skills by name,
 because those are needed too.
 
